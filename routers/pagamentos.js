@@ -5,6 +5,10 @@ const { Pagamentos, Matriculas, Saidas, Cursos, Turmas } = require("../models/in
 const { Op } = require("sequelize");
 const { sequelize } = require("../config/index.js");
 
+// Pagamentos com valor efectivamente recebido (um pagamento parcial também é
+// dinheiro entrado em caixa, apenas com saldo em dívida por liquidar).
+const STATUS_RECEBIDOS = ['pago', 'parcial'];
+
 // ========== LISTAR TODOS OS PAGAMENTOS ==========
 router_pagamentos.get("/", async (req, res) => {
     try {
@@ -224,7 +228,7 @@ router_pagamentos.delete("/:id", async (req, res) => {
 router_pagamentos.get("/financeiro/stats", async (req, res) => {
     try {
         const totalArrecadado = await Pagamentos.sum('valor', {
-            where: { status: 'pago' }
+            where: { status: { [Op.in]: STATUS_RECEBIDOS } }
         });
 
         // O "total em atraso"/dívida deve ser o que FALTA pagar pelo curso
@@ -247,7 +251,7 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
         const recebidoAtrasoRows = await Pagamentos.findAll({
             where: {
                 tipo: { [Op.ne]: 'venda' },
-                status: { [Op.in]: ['pago', 'parcial'] }
+                status: { [Op.in]: STATUS_RECEBIDOS }
             },
             attributes: [
                 'aluno',
@@ -262,8 +266,10 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
             recebidoAtrasoMap[(r.aluno || '') + '\u0000' + (r.curso || '')] = parseFloat(r.get('recebido')) || 0;
         });
 
-        // Todo pagamento 'pendente' ou 'parcial' com valor é dinheiro que o
-        // formando deve pagar, independentemente da data de vencimento.
+        // Inclui pagamentos 'pendente' e 'parcial' para identificar quem ainda
+        // tem saldo em aberto. O valor da dívida é calculado abaixo como
+        // (valor do curso - tudo o que já foi recebido), pelo que uma parcela
+        // paga nunca é contada como dívida — apenas o que falta.
         const inadimplentesList = await Pagamentos.findAll({
             where: {
                 tipo: { [Op.ne]: 'venda' },
@@ -293,7 +299,7 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
                 where: {
                     aluno: item.aluno,
                     curso: item.curso,
-                    status: ['pendente', 'parcial']
+                    status: { [Op.in]: ['pendente', 'parcial'] }
                 },
                 attributes: ['valor', 'data_vencimento', 'status']
             });
@@ -324,9 +330,12 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
                 id: item.aluno_id || item.id,
                 nome: item.aluno,
                 curso: item.curso,
+                valor_curso: totalCursoAtraso === undefined ? null : totalCursoAtraso,
+                recebido: recebidoAtraso,
                 debito: debitoCurso,
                 dias_atraso: diasAtraso,
-                qtd_pagamentos: parseInt(item.get('qtd_pagamentos'))
+                // Parcelas já pagas não são meses em dívida
+                qtd_pagamentos: pagamentos.filter(function (p) { return p.status === 'pendente'; }).length
             };
         }));
 
@@ -387,24 +396,26 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
                 };
 
                 if (curso.paga_mensal === 'sim') {
-                    const pagoMes = await Pagamentos.findOne({
+                    // O que já entrou (incluindo pagamentos parciais) abate a previsão
+                    const recebidoMes = await Pagamentos.sum('valor', {
                         where: {
                             ...whereAlunoPrev,
                             tipo: 'mensalidade',
-                            status: 'pago',
+                            status: { [Op.in]: STATUS_RECEBIDOS },
                             data_pagamento: {
                                 [Op.between]: [inicioMesStr, fimMesStr]
                             }
                         }
-                    });
-                    if (!pagoMes) {
-                        previsaoMesCurso += parseFloat(curso.Valor_curso) || 0;
+                    }) || 0;
+                    const valorMensal = parseFloat(curso.Valor_curso) || 0;
+                    if (recebidoMes < valorMensal) {
+                        previsaoMesCurso += valorMensal - recebidoMes;
                     }
                 } else {
                     const pendenteMes = await Pagamentos.sum('valor', {
                         where: {
                             ...whereAlunoPrev,
-                            status: ['pendente', 'parcial'],
+                            status: 'pendente',
                             tipo: { [Op.ne]: 'venda' },
                             data_vencimento: {
                                 [Op.between]: [inicioMesStr, fimMesStr]
@@ -420,12 +431,12 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
             console.warn("Erro ao calcular previsão do mês:", e.message);
         }
 
-        const totalPago = await Pagamentos.sum('valor', {
-            where: { status: 'pago' }
+        const totalRecebido = await Pagamentos.sum('valor', {
+            where: { status: { [Op.in]: STATUS_RECEBIDOS } }
         });
         const totalDinheiro = await Pagamentos.sum('valor', {
             where: {
-                status: 'pago',
+                status: { [Op.in]: STATUS_RECEBIDOS },
                 [Op.or]: [
                     { forma_pagamento: 'dinheiro' },
                     { forma_pagamento: null },
@@ -447,7 +458,7 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
             totalSaidas = 0;
         }
 
-        const saldoCaixa = (totalPago || 0) - (totalCancelado || 0) - totalSaidas;
+        const saldoCaixa = (totalRecebido || 0) - (totalCancelado || 0) - totalSaidas;
 
         const totalAlunos = await Matriculas.count({
             where: { Status: ['Inscrito', 'Admitido', 'Ativo'] }
@@ -470,7 +481,7 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
 
             const receita = await Pagamentos.sum('valor', {
                 where: {
-                    status: 'pago',
+                    status: { [Op.in]: STATUS_RECEBIDOS },
                     data_pagamento: {
                         [Op.between]: [inicioMes2, fimMes2]
                     }
@@ -707,7 +718,8 @@ router_pagamentos.get("/dividas", async (req, res) => {
                     status: pago ? 'pago' : (vencida ? 'vencida' : 'pendente'),
                     pago: pago,
                     vencida: vencida,
-                    id: null
+                    // Chave única por formando/mês (evita keys `null` repetidas no React)
+                    id: refKey
                 };
             }).filter(function (mm) { return !mm.pago && mm.vencida; });
 
