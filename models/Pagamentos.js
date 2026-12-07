@@ -60,6 +60,13 @@ const Pagamentos = sequelize.define("Pagamentos", {
         type: Sequelize.DATEONLY,
         allowNull: true
     },
+    // Mês a que esta mensalidade/cobrança se refere (formato 'YYYY-MM').
+    // Permite registar e controlar várias mensalidades do mesmo formando
+    // (ex.: Novembro + Dezembro pagos de uma só vez) sem as confundir.
+    mes_referencia: {
+        type: Sequelize.STRING(7),
+        allowNull: true
+    },
     observacao: {
         type: Sequelize.TEXT,
         allowNull: true

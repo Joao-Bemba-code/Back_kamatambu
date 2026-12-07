@@ -9,6 +9,59 @@ const { sequelize } = require("../config/index.js");
 // dinheiro entrado em caixa, apenas com saldo em dívida por liquidar).
 const STATUS_RECEBIDOS = ['pago', 'parcial'];
 
+// ===== Utilitários de datas/meses (usados nas dívidas e nas cobranças) =====
+function pad2(n) {
+    return String(n).padStart(2, '0');
+}
+
+function parseDateOnly(value) {
+    if (!value) return null;
+    if (value instanceof Date) {
+        if (isNaN(value.getTime())) return null;
+        return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    }
+    var s = String(value).slice(0, 10);
+    var partes = s.split('-');
+    if (partes.length !== 3) return null;
+    var d = new Date(parseInt(partes[0]), parseInt(partes[1]) - 1, parseInt(partes[2]));
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function dateOnlyStr(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+function refKey(y, m) {
+    return y + '-' + pad2(m);
+}
+
+function normalizeRef(value) {
+    if (!value) return null;
+    var s = String(value).slice(0, 7);
+    return /^\d{4}-\d{2}$/.test(s) ? s : null;
+}
+
+function vencimentoDoMes(ano, mes, dia) {
+    var ultimoDia = new Date(ano, mes, 0).getDate();
+    var diaVenc = Math.min(dia, ultimoDia);
+    return new Date(ano, mes - 1, diaVenc);
+}
+
+function labelDoMes(ano, mes) {
+    return new Date(ano, mes - 1, 1).toLocaleString('pt-PT', { month: 'long', year: 'numeric' });
+}
+
+// Início da cobrança de um formando: o mais recente entre o início da turma
+// e a data de matrícula.
+function inicioCobranca(dataTurma, dataMatricula) {
+    var dt = parseDateOnly(dataTurma);
+    var dm = parseDateOnly(dataMatricula);
+    var inicio = dt || dm || new Date();
+    if (dm && dm > inicio) inicio = dm;
+    return inicio;
+}
+
+
 // ========== LISTAR TODOS OS PAGAMENTOS ==========
 router_pagamentos.get("/", async (req, res) => {
     try {
@@ -44,6 +97,7 @@ router_pagamentos.post("/", async (req, res) => {
             status,
             data_pagamento,
             data_vencimento,
+            mes_referencia,
             observacao,
             comprovante,
             desconto,
@@ -94,6 +148,7 @@ router_pagamentos.post("/", async (req, res) => {
             status: status || 'pendente',
             data_pagamento: data_pagamento || null,
             data_vencimento: data_vencimento || null,
+            mes_referencia: mes_referencia || null,
             observacao: observacao || null,
             comprovante: comprovante || null,
             desconto: desconto || 0,
@@ -123,6 +178,7 @@ router_pagamentos.post("/", async (req, res) => {
     }
 });
 
+
 // ========== ATUALIZAR PAGAMENTO ==========
 router_pagamentos.put("/:id", async (req, res) => {
     try {
@@ -138,6 +194,7 @@ router_pagamentos.put("/:id", async (req, res) => {
             status,
             data_pagamento,
             data_vencimento,
+            mes_referencia,
             observacao,
             comprovante,
             desconto,
@@ -166,6 +223,7 @@ router_pagamentos.put("/:id", async (req, res) => {
             status: status || pagamento.status,
             data_pagamento: data_pagamento || pagamento.data_pagamento,
             data_vencimento: data_vencimento || pagamento.data_vencimento,
+            mes_referencia: mes_referencia !== undefined ? (mes_referencia || null) : pagamento.mes_referencia,
             observacao: observacao || pagamento.observacao,
             comprovante: comprovante || pagamento.comprovante,
             desconto: desconto || pagamento.desconto,
@@ -574,37 +632,46 @@ router_pagamentos.get("/status/:status", async (req, res) => {
 });
 
 // ========== DÍVIDAS POR CURSO ==========
-// Lista os formandos ADMITIDOS/ATIVO cujas turmas estão activas e cujo curso
-// tem paga_mensal = 'sim'. Calcula as mensalidades em aberto dinamicamente:
-// - O valor de cada mensalidade é o Valor_curso do curso (pagamento mensal).
-// - Os meses de referência de cada formando vão do início da SUA cobrança
-//   (o mais recente entre o início da turma e a sua data de matrícula) até
-//   ao mês corrente, limitados ao número de modulos (meses) do curso.
-// - O vencimento de cada mensalidade é no dia X do mês de referência, onde X
-//   é o dia do início da formação (ex.: turma começou dia 23 -> outubro vence
-//   a 23 de outubro).
-// - A mensalidade só é considerada dívida DEPOIS do dia 15 do mês SEGUINTE
-//   ao de referência (ex.: outubro só vira dívida a partir de 16 de novembro).
+// Lista os formandos de cursos com paga_mensal = 'sim' que têm mensalidades
+// em aberto. Regras:
+// - A cobrança começa no mais recente entre o início da turma e a data de
+//   matrícula (quem entra a meio não deve meses anteriores).
+// - Os meses automáticos vão do início da cobrança até ao mês corrente,
+//   limitados ao número de módulos (meses) do curso.
+// - O vencimento é no dia X do mês, onde X é o dia do início da formação.
+// - A mensalidade só passa a dívida DEPOIS do dia 15 do mês seguinte ao do
+//   vencimento (ex.: Outubro só conta como dívida a partir de 16 de
+//   Novembro). Assim o mês corrente nunca aparece em dívida.
 // - Acréscimo de ACRESCIMO_ATRASO (Kz) quando a mensalidade passa a dívida.
-// - O valor recebido (pago/parcial) abate os meses mais antigos primeiro,
-//   cobrindo pagamentos antecipados (curso pago inteiro) e parciais.
-// - total_meses_divida = meses distintos em dívida (não meses x alunos).
+// - O valor recebido (pago/parcial) abate os meses indicados em
+//   mes_referencia; os pagamentos antigos (sem mês) abatem os meses mais
+//   antigos primeiro. Quem já pagou deixa de aparecer em dívida.
+// - Turmas concluídas continuam a ser cobradas.
 var ACRESCIMO_ATRASO = 3000;
 router_pagamentos.get("/dividas", async (req, res) => {
     try {
-        var hoje = new Date();
+        var hoje = parseDateOnly(dateOnlyStr(new Date())) || new Date();
         var diaAtual = hoje.getDate();
         var mesAtual = hoje.getMonth() + 1;
         var anoAtual = hoje.getFullYear();
 
-        // Turmas activas (nome + data de início, usada como início da formação)
-        var turmasAtivas = await Turmas.findAll({
-            where: { Status: 'Ativa' },
-            attributes: ['Turma', 'Data_INIC']
+        // Uma mensalidade do mês (ano/mes) só é dívida depois do dia 15 do
+        // mês seguinte. Ex.: Outubro/2026 -> dívida a partir de 16/11/2026.
+        function passouDia15Seguinte(ano, mes) {
+            var sy = ano, sm = mes + 1;
+            if (sm > 12) { sm = 1; sy++; }
+            return (sy < anoAtual) ||
+                (sy === anoAtual && (sm < mesAtual || (sm === mesAtual && diaAtual >= 16)));
+        }
+
+        // Turmas activas ou concluídas (as canceladas/pendentes não geram dívida)
+        var turmasRelevantes = await Turmas.findAll({
+            where: { Status: { [Op.in]: ['Ativa', 'Concluída'] } },
+            attributes: ['Turma', 'Data_INIC', 'Status']
         });
-        var nomesTurmasAtivas = turmasAtivas.map(function (t) { return t.Turma; });
+        var nomesTurmas = turmasRelevantes.map(function (t) { return t.Turma; });
         var turmaInfo = {};
-        turmasAtivas.forEach(function (t) { turmaInfo[t.Turma] = t.Data_INIC; });
+        turmasRelevantes.forEach(function (t) { turmaInfo[t.Turma] = t.Data_INIC; });
 
         // Cursos com paga_mensal = 'sim'
         var cursos = await Cursos.findAll({
@@ -619,12 +686,14 @@ router_pagamentos.get("/dividas", async (req, res) => {
             };
         });
 
-        // Matrículas admitidas/ativo cujas turmas estão activas
+        // Formandos admitidos, activos ou já concluídos. Inscritos (que ainda
+        // não foram admitidos) e desistentes ficam de fora para não gerar
+        // cobranças indevidas.
         var whereMatriculas = {
-            Status: ['Admitido', 'Ativo']
+            Status: { [Op.in]: ['Admitido', 'Ativo', 'Concluido'] }
         };
-        if (nomesTurmasAtivas.length > 0) {
-            whereMatriculas.Turma = { [Op.in]: nomesTurmasAtivas };
+        if (nomesTurmas.length > 0) {
+            whereMatriculas.Turma = { [Op.in]: nomesTurmas };
         } else {
             whereMatriculas.Turma = null;
         }
@@ -642,88 +711,112 @@ router_pagamentos.get("/dividas", async (req, res) => {
             var modulos = info ? info.Modulos : 1;
             var valorMensal = parseFloat(info.Valor_curso) || 0;
 
-            // Meses de referência: do início da cobrança DESTE formando (o mais
-            // recente entre o início da turma e a data de matrícula — quem se
-            // matricula a meio da formação não deve meses anteriores) até ao
-            // mês corrente (inclusive), limitado ao número de modulos (meses)
-            // do curso
-            var mesesRefs = [];
-            var dataTurma = turmaInfo[m.Turma] ? new Date(turmaInfo[m.Turma]) : null;
-            var dataMatr = m.Data_Matricula ? new Date(m.Data_Matricula) : null;
-            if (dataTurma && isNaN(dataTurma.getTime())) dataTurma = null;
-            if (dataMatr && isNaN(dataMatr.getTime())) dataMatr = null;
-            var dataInicio = dataTurma || dataMatr || new Date();
-            if (dataMatr && dataMatr > dataInicio) dataInicio = dataMatr;
+            var dataInicio = inicioCobranca(turmaInfo[m.Turma], m.Data_Matricula);
+            var diaInicio = dataInicio.getDate();
+
+            // Meses automáticos: início da cobrança até ao mês corrente,
+            // limitados ao número de módulos (meses) do curso.
+            var refsAuto = [];
             var cy = dataInicio.getFullYear();
             var cm = dataInicio.getMonth() + 1;
-            while ((cy < anoAtual || (cy === anoAtual && cm <= mesAtual)) && mesesRefs.length < modulos) {
-                mesesRefs.push({ y: cy, m: cm });
+            while ((cy < anoAtual || (cy === anoAtual && cm <= mesAtual)) && refsAuto.length < modulos) {
+                refsAuto.push(refKey(cy, cm));
                 cm++;
                 if (cm > 12) { cm = 1; cy++; }
             }
 
-            // Pagamentos deste formando (mensalidades) -> meses já pagos
+            // Pagamentos de mensalidade deste formando (casa por aluno_id ou
+            // pelo nome, porque os registos antigos quase sempre têm
+            // aluno_id nulo).
             var pagamentos = await Pagamentos.findAll({
                 where: {
                     [Op.or]: [
                         { aluno_id: m.id },
-                        { aluno: m.Nome, aluno_id: null }
+                        { aluno: m.Nome }
                     ],
                     tipo: 'mensalidade'
                 },
-                attributes: ['id', 'data_pagamento', 'data_vencimento', 'valor', 'status']
+                attributes: ['id', 'data_pagamento', 'data_vencimento', 'valor', 'status', 'mes_referencia']
             });
-            // Valor recebido (pago/parcial) para abater os meses mais antigos
-            var saldoRestante = 0;
+
+            var recebidoPorRef = {};
+            var saldoAntigo = 0;
+
             pagamentos.forEach(function (p) {
-                if (p.status === 'pago' || p.status === 'parcial') {
-                    saldoRestante += parseFloat(p.valor) || 0;
+                if (p.status !== 'pago' && p.status !== 'parcial') return;
+                var v = parseFloat(p.valor) || 0;
+                var ref = normalizeRef(p.mes_referencia);
+                if (ref) {
+                    recebidoPorRef[ref] = (recebidoPorRef[ref] || 0) + v;
+                } else {
+                    // Pagamento antigo sem mês de referência: abate os meses
+                    // mais antigos primeiro.
+                    saldoAntigo += v;
                 }
             });
 
-            // Dívida = meses de referência sem pagamento
-            // Vencimento no dia X (dia do início da formação) do mês de
-            // referência; só é considerada dívida DEPOIS do dia 15 do mês
-            // seguinte. Acréscimo de ACRESCIMO_ATRASO ao virar dívida.
-            var diaInicio = dataInicio.getDate();
-            var meses = mesesRefs.map(function (ref) {
-                // Se o mês de referência não tem o dia X (ex.: X=31 em
-                // fevereiro), vence no último dia desse mês
-                var ultimoDiaMes = new Date(ref.y, ref.m, 0).getDate();
-                var diaVenc = Math.min(diaInicio, ultimoDiaMes);
-                var venc = new Date(ref.y, ref.m - 1, diaVenc);
-                var refKey = ref.y + '-' + String(ref.m).padStart(2, '0');
-                var dataVencStr = refKey + '-' + String(diaVenc).padStart(2, '0');
-                var pago = saldoRestante >= valorMensal;
-                if (pago) saldoRestante -= valorMensal;
+            // Meses automáticos + meses com pagamento explícito.
+            var refs = refsAuto.slice();
+            Object.keys(recebidoPorRef).forEach(function (ref) {
+                if (refs.indexOf(ref) === -1) refs.push(ref);
+            });
+            refs.sort();
 
-                // Mês seguinte ao de referência
-                var sy = ref.y, sm = ref.m + 1;
-                if (sm > 12) { sm = 1; sy++; }
-                // Dívida só DEPOIS do dia 15 do mês seguinte (a partir do dia 16)
-                var passouDia15Seguinte = (sy < anoAtual) ||
-                    (sy === anoAtual && (sm < mesAtual || (sm === mesAtual && diaAtual >= 16)));
+            // 1) Aplicar pagamentos com mês explícito ao respectivo mês. O
+            //    excedente passa para os meses mais antigos.
+            var estado = {};
+            refs.forEach(function (ref) {
+                var recebido = recebidoPorRef[ref] || 0;
+                var aplicado = Math.min(recebido, valorMensal);
+                saldoAntigo += Math.max(0, recebido - aplicado);
+                estado[ref] = { base: valorMensal, aplicado: aplicado };
+            });
 
-                var vencida = !pago && passouDia15Seguinte;
+            // 2) Pagamentos antigos (sem mês) abatem os meses mais antigos.
+            refs.forEach(function (ref) {
+                var e = estado[ref];
+                if (!e) return;
+                var falta = Math.max(0, e.base - e.aplicado);
+                if (saldoAntigo > 0 && falta > 0) {
+                    var usar = Math.min(saldoAntigo, falta);
+                    saldoAntigo -= usar;
+                    e.aplicado += usar;
+                }
+            });
+
+            var meses = [];
+            refs.forEach(function (ref) {
+                var e = estado[ref];
+                var partes = ref.split('-');
+                var y = parseInt(partes[0]);
+                var mo = parseInt(partes[1]);
+                var venc = vencimentoDoMes(y, mo, diaInicio);
+                var vencStr = dateOnlyStr(venc);
+                var pago = e.aplicado >= (e.base - 0.01);
+                var falta = Math.max(0, e.base - e.aplicado);
+                var vencida = !pago && passouDia15Seguinte(y, mo);
                 var acrescimo = vencida ? ACRESCIMO_ATRASO : 0;
-                var valorMes = valorMensal + acrescimo;
+                var valorMes = falta + acrescimo;
 
-                return {
-                    ref_mes: refKey,
-                    label: venc.toLocaleString('pt-PT', { month: 'long', year: 'numeric' }),
-                    data_vencimento: dataVencStr,
-                    valor: valorMes,
-                    valor_base: valorMensal,
+                if (pago || !vencida) return;
+
+                meses.push({
+                    ref_mes: ref,
+                    label: labelDoMes(y, mo),
+                    data_vencimento: vencStr,
+                    valor: parseFloat(valorMes.toFixed(2)),
+                    valor_base: parseFloat(e.base.toFixed(2)),
+                    valor_pago: parseFloat(e.aplicado.toFixed(2)),
                     acrescimo: acrescimo,
-                    status: pago ? 'pago' : (vencida ? 'vencida' : 'pendente'),
-                    pago: pago,
-                    vencida: vencida,
+                    status: 'vencida',
+                    pago: false,
+                    vencida: true,
                     // Chave única por formando/mês (evita keys `null` repetidas no React)
-                    id: refKey
-                };
-            }).filter(function (mm) { return !mm.pago && mm.vencida; });
+                    id: ref
+                });
+            });
 
-            if (!meses || meses.length === 0) return null;
+            if (meses.length === 0) return null;
 
             var totalDivida = meses.reduce(function (s, mm) { return s + mm.valor; }, 0);
 
