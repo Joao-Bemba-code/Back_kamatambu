@@ -148,7 +148,7 @@ router_pagamentos.post("/", async (req, res) => {
             status: status || 'pendente',
             data_pagamento: data_pagamento || null,
             data_vencimento: data_vencimento || null,
-            mes_referencia: mes_referencia || null,
+            mes_referencia: normalizeRef(mes_referencia),
             observacao: observacao || null,
             comprovante: comprovante || null,
             desconto: desconto || 0,
@@ -223,7 +223,7 @@ router_pagamentos.put("/:id", async (req, res) => {
             status: status || pagamento.status,
             data_pagamento: data_pagamento || pagamento.data_pagamento,
             data_vencimento: data_vencimento || pagamento.data_vencimento,
-            mes_referencia: mes_referencia !== undefined ? (mes_referencia || null) : pagamento.mes_referencia,
+            mes_referencia: mes_referencia !== undefined ? normalizeRef(mes_referencia) : pagamento.mes_referencia,
             observacao: observacao || pagamento.observacao,
             comprovante: comprovante || pagamento.comprovante,
             desconto: desconto || pagamento.desconto,
@@ -397,7 +397,20 @@ router_pagamentos.get("/financeiro/stats", async (req, res) => {
             };
         }));
 
-        const inadimplentesValidos = inadimplentesDetalhados.filter(function (d) { return d && d.debito > 0; });
+        // Quem já desistiu deixa de ser cobrado: deixa de aparecer como
+        // inadimplente mesmo que tenha pagamentos pendentes antigos.
+        const statusMatriculas = await Matriculas.findAll({ attributes: ['Nome', 'Status'] });
+        const desistentesSet = new Set();
+        statusMatriculas.forEach(function (m) {
+            if (String(m.Status || '').trim().toLowerCase().indexOf('desist') === 0) {
+                desistentesSet.add(String(m.Nome || '').trim().toLowerCase());
+            }
+        });
+
+        const inadimplentesValidos = inadimplentesDetalhados.filter(function (d) {
+            if (!d || !(d.debito > 0)) return false;
+            return !desistentesSet.has(String(d.nome || '').trim().toLowerCase());
+        });
         const totalInadimplentes = inadimplentesValidos.length;
 
         const totalAtraso = totalAtrasoCalc;
@@ -639,8 +652,8 @@ router_pagamentos.get("/status/:status", async (req, res) => {
 // - Os meses automáticos vão do início da cobrança até ao mês corrente,
 //   limitados ao número de módulos (meses) do curso.
 // - O vencimento é no dia X do mês, onde X é o dia do início da formação.
-// - A mensalidade só passa a dívida DEPOIS do dia 15 do mês seguinte ao do
-//   vencimento (ex.: Outubro só conta como dívida a partir de 16 de
+// - A mensalidade passa a dívida a partir do dia 15 do mês seguinte ao do
+//   vencimento (ex.: Outubro só conta como dívida a partir de 15 de
 //   Novembro). Assim o mês corrente nunca aparece em dívida.
 // - Acréscimo de ACRESCIMO_ATRASO (Kz) quando a mensalidade passa a dívida.
 // - O valor recebido (pago/parcial) abate os meses indicados em
@@ -655,13 +668,13 @@ router_pagamentos.get("/dividas", async (req, res) => {
         var mesAtual = hoje.getMonth() + 1;
         var anoAtual = hoje.getFullYear();
 
-        // Uma mensalidade do mês (ano/mes) só é dívida depois do dia 15 do
-        // mês seguinte. Ex.: Outubro/2026 -> dívida a partir de 16/11/2026.
+        // Uma mensalidade do mês (ano/mes) passa a dívida a partir do dia 15
+        // do mês seguinte. Ex.: Outubro/2026 -> dívida a partir de 15/11/2026.
         function passouDia15Seguinte(ano, mes) {
             var sy = ano, sm = mes + 1;
             if (sm > 12) { sm = 1; sy++; }
             return (sy < anoAtual) ||
-                (sy === anoAtual && (sm < mesAtual || (sm === mesAtual && diaAtual >= 16)));
+                (sy === anoAtual && (sm < mesAtual || (sm === mesAtual && diaAtual >= 15)));
         }
 
         // Turmas activas ou concluídas (as canceladas/pendentes não geram dívida)
@@ -699,6 +712,10 @@ router_pagamentos.get("/dividas", async (req, res) => {
         }
         var matriculas = await Matriculas.findAll({
             where: whereMatriculas
+        });
+        // Garantia extra: qualquer estado que indique desistência deixa de gerar dívida.
+        matriculas = matriculas.filter(function (m) {
+            return String(m.Status || '').trim().toLowerCase().indexOf('desist') !== 0;
         });
 
         // Apenas formandos em cursos com paga_mensal = 'sim'

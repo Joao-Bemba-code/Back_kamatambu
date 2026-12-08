@@ -22,7 +22,7 @@ async function createSaidasTable() {
                 \`valor\` DECIMAL(10,2) NOT NULL,
                 \`data_saida\` DATE NOT NULL,
                 \`status\` ENUM('pago','pendente','cancelado') NOT NULL DEFAULT 'pago',
-                \`forma_pagamento\` ENUM('dinheiro','transferencia','deposito','multicaixa') NOT NULL DEFAULT 'dinheiro',
+                \`forma_pagamento\` ENUM('dinheiro','transferencia','deposito','multicaixa','importacao_debito','pos','cheque') NOT NULL DEFAULT 'dinheiro',
                 \`observacao\` TEXT,
                 \`usuario_criou\` VARCHAR(100),
                 \`createdAt\` DATETIME NOT NULL,

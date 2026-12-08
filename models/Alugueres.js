@@ -68,7 +68,7 @@ const Alugueres = sequelize.define("Alugueres", {
         allowNull: false
     },
     Forma_Pagamento: {
-        type: Sequelize.ENUM("dinheiro", "transferencia", "deposito", "multicaixa"),
+        type: Sequelize.ENUM("dinheiro", "transferencia", "deposito", "multicaixa", "importacao_debito", "pos", "cheque"),
         defaultValue: "dinheiro",
         allowNull: false
     },

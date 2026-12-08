@@ -37,7 +37,7 @@ const Saidas = sequelize.define("Saidas", {
         defaultValue: "pago"
     },
     forma_pagamento: {
-        type: Sequelize.ENUM("dinheiro", "transferencia", "deposito", "multicaixa"),
+        type: Sequelize.ENUM("dinheiro", "transferencia", "deposito", "multicaixa", "importacao_debito", "pos", "cheque"),
         allowNull: false,
         defaultValue: "dinheiro"
     },

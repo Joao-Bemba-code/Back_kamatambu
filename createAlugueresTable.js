@@ -27,7 +27,7 @@ async function createAlugueresTable() {
                 \`Tipo_Cobranca\` ENUM('hora','dia') NOT NULL DEFAULT 'dia',
                 \`Duracao\` DECIMAL(10,2) NOT NULL DEFAULT 1,
                 \`Status\` ENUM('pago','pendente','parcial','cancelado') NOT NULL DEFAULT 'pendente',
-                \`Forma_Pagamento\` ENUM('dinheiro','transferencia','deposito','multicaixa') NOT NULL DEFAULT 'dinheiro',
+                \`Forma_Pagamento\` ENUM('dinheiro','transferencia','deposito','multicaixa','importacao_debito','pos','cheque') NOT NULL DEFAULT 'dinheiro',
                 \`Observacao\` TEXT,
                 \`Usuario_Criou\` VARCHAR(100),
                 \`createdAt\` DATETIME NOT NULL,
