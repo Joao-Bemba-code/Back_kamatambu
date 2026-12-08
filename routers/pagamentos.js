@@ -649,7 +649,9 @@ router_pagamentos.get("/status/:status", async (req, res) => {
 // em aberto. Regras:
 // - A cobrança começa no mais recente entre o início da turma e a data de
 //   matrícula (quem entra a meio não deve meses anteriores).
-// - Os meses automáticos vão do início da cobrança até ao mês corrente,
+// - A primeira mensalidade é a do mês SEGUINTE ao início da formação: quem
+//   começa em Setembro só paga a partir de Outubro.
+// - Os meses automáticos vão do mês seguinte ao início da cobrança até ao mês corrente,
 //   limitados ao número de módulos (meses) do curso.
 // - O vencimento é no dia X do mês, onde X é o dia do início da formação.
 // - A mensalidade passa a dívida a partir do dia 15 do mês seguinte ao do
@@ -731,11 +733,13 @@ router_pagamentos.get("/dividas", async (req, res) => {
             var dataInicio = inicioCobranca(turmaInfo[m.Turma], m.Data_Matricula);
             var diaInicio = dataInicio.getDate();
 
-            // Meses automáticos: início da cobrança até ao mês corrente,
-            // limitados ao número de módulos (meses) do curso.
+            // Meses automáticos: do mês seguinte ao início da formação até ao
+            // mês corrente, limitados ao número de módulos (meses) do curso.
+            // Ex.: começar em Setembro/2026 -> primeira mensalidade Outubro/2026.
             var refsAuto = [];
             var cy = dataInicio.getFullYear();
-            var cm = dataInicio.getMonth() + 1;
+            var cm = dataInicio.getMonth() + 2;
+            if (cm > 12) { cm = 1; cy++; }
             while ((cy < anoAtual || (cy === anoAtual && cm <= mesAtual)) && refsAuto.length < modulos) {
                 refsAuto.push(refKey(cy, cm));
                 cm++;
