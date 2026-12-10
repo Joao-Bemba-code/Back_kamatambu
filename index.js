@@ -20,6 +20,7 @@ var salasRoutes = require("./routers/salas.js");
 var alugueresRoutes = require("./routers/alugueres.js");
 var uploadRouter = require("./routers/upload.js");
 var estoqueRoutes = require("./routers/estoque.js");
+var inqueritoRoutes = require("./routers/inquerito.js");
 
 var app = express();
 var port = process.env.port || 8080;
@@ -38,6 +39,10 @@ app.use((req, res, next) => {
 
 // Rotas publicas (auth)
 app.use("/auth", router_auth);
+
+// Rotas do inquérito de diagnóstico (POST público, GET protegido no router)
+app.use("/inquerito", inqueritoRoutes);
+app.use("/api/inquerito", inqueritoRoutes);
 
 // Rotas protegidas (token obrigatorio)
 app.use("/api/formadores", authenticate, formadoresRoutes);
