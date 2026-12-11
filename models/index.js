@@ -16,6 +16,8 @@ const Movimentos = require("./Movimentos.js");
 const Requisicoes = require("./Requisicoes.js");
 const RequisicaoItens = require("./RequisicaoItens.js");
 const Inquerito = require("./Inquerito.js");
+const InqueritoLink = require("./InqueritoLink.js");
+const Programa = require("./Programa.js");
 
 Requisicoes.hasMany(RequisicaoItens, { as: "itens", foreignKey: "requisicao_id" });
 
@@ -37,5 +39,7 @@ module.exports = {
     Movimentos,
     Requisicoes,
     RequisicaoItens,
-    Inquerito
+    Inquerito,
+    InqueritoLink,
+    Programa
 };

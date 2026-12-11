@@ -1,7 +1,9 @@
 var express = require("express");
+var crypto = require("crypto");
 var router_inquerito = express.Router();
 var { authenticate, requireAdmin } = require("../protect/index.js");
-var { Inquerito } = require("../models/index.js");
+var { Sequelize } = require("../config/index.js");
+var { Inquerito, InqueritoLink } = require("../models/index.js");
 
 // Submeter respostas do inquérito (público - estudantes universitários)
 router_inquerito.post("/", async (req, res) => {
@@ -18,7 +20,8 @@ router_inquerito.post("/", async (req, res) => {
             horario_local,
             nome,
             whatsapp,
-            curso_universitario
+            curso_universitario,
+            link_uuid
         } = req.body;
 
         if (!instituicao_ensino || !fase_academica || !aeupa_ib ||
@@ -32,7 +35,16 @@ router_inquerito.post("/", async (req, res) => {
         var emp = Array.isArray(oficinas_emp) ? oficinas_emp.slice(0, 2) : [];
         var tec = Array.isArray(oficinas_tec) ? oficinas_tec.slice(0, 2) : [];
 
+        // Só guarda o link se ele existir. Assim uma referência falsa fica nula.
+        var linkValido = null;
+        if (link_uuid) {
+            var link = await InqueritoLink.findByPk(String(link_uuid));
+            if (link) linkValido = link.uuid;
+        }
+
         var novo = await Inquerito.create({
+            uuid: crypto.randomUUID(),
+            link_uuid: linkValido,
             instituicao_ensino: String(instituicao_ensino).trim(),
             fase_academica: fase_academica,
             aeupa_ib: aeupa_ib,
@@ -50,7 +62,8 @@ router_inquerito.post("/", async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "Inquérito submetido com sucesso. Obrigado pela participação!",
-            id: novo.id
+            id: novo.id,
+            uuid: novo.uuid
         });
     } catch (error) {
         console.error("Erro ao submeter inquérito:", error);
@@ -72,10 +85,67 @@ router_inquerito.get("/", authenticate, async (req, res) => {
     }
 });
 
-// Eliminar uma resposta de inquérito (protegido - só admin)
+// Listar links de partilha com o total de respostas de cada um (protegido)
+router_inquerito.get("/links", authenticate, async (req, res) => {
+    try {
+        var links = await InqueritoLink.findAll({ order: [["createdAt", "DESC"]] });
+
+        var contagens = await Inquerito.findAll({
+            attributes: ["link_uuid", [Sequelize.fn("COUNT", Sequelize.col("id")), "total"]],
+            where: { link_uuid: { [Sequelize.Op.ne]: null } },
+            group: ["link_uuid"],
+            raw: true
+        });
+
+        var mapa = {};
+        contagens.forEach(function (c) {
+            mapa[c.link_uuid] = Number(c.total) || 0;
+        });
+
+        var data = links.map(function (l) {
+            return {
+                uuid: l.uuid,
+                nome: l.nome,
+                createdAt: l.createdAt,
+                total: mapa[l.uuid] || 0
+            };
+        });
+
+        return res.status(200).json({ success: true, count: data.length, data: data });
+    } catch (error) {
+        console.error("Erro ao listar links do inquérito:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+// Criar um link de partilha com UUID próprio (protegido - só admin)
+router_inquerito.post("/links", authenticate, requireAdmin, async (req, res) => {
+    try {
+        var nome = req.body && req.body.nome ? String(req.body.nome).trim().slice(0, 120) : null;
+
+        var link = await InqueritoLink.create({
+            uuid: crypto.randomUUID(),
+            nome: nome || "Link de partilha"
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Link criado com sucesso",
+            data: { uuid: link.uuid, nome: link.nome, createdAt: link.createdAt, total: 0 }
+        });
+    } catch (error) {
+        console.error("Erro ao criar link do inquérito:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+// Eliminar uma resposta de inquérito pelo id ou pelo uuid (protegido - só admin)
 router_inquerito.delete("/:id", authenticate, requireAdmin, async (req, res) => {
     try {
-        var inquerito = await Inquerito.findByPk(req.params.id);
+        var chave = req.params.id;
+        var inquerito = /^\d+$/.test(chave)
+            ? await Inquerito.findByPk(Number(chave))
+            : await Inquerito.findOne({ where: { uuid: chave } });
 
         if (!inquerito) {
             return res.status(404).json({

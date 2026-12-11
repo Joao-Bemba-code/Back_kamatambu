@@ -21,9 +21,10 @@ var alugueresRoutes = require("./routers/alugueres.js");
 var uploadRouter = require("./routers/upload.js");
 var estoqueRoutes = require("./routers/estoque.js");
 var inqueritoRoutes = require("./routers/inquerito.js");
+var programasRoutes = require("./routers/programas.js");
 
 var app = express();
-var port = process.env.port || 8080;
+var port = process.env.PORT || process.env.port || 8080;
 
 app.use(express.json({ limit: '50mb' }));
 app.use(cors());
@@ -58,6 +59,7 @@ app.use("/api/salas", authenticate, salasRoutes);
 app.use("/api/alugueres", authenticate, alugueresRoutes);
 app.use("/api/upload", authenticate, uploadRouter);
 app.use("/api/estoque", authenticate, estoqueRoutes);
+app.use("/api/programas", authenticate, programasRoutes);
 
 // Rotas protegidas sem prefixo /api (compatibilidade com frontend)
 app.use("/formadores", authenticate, formadoresRoutes);
@@ -73,6 +75,7 @@ app.use("/salas", authenticate, salasRoutes);
 app.use("/alugueres", authenticate, alugueresRoutes);
 app.use("/upload", authenticate, uploadRouter);
 app.use("/estoque", authenticate, estoqueRoutes);
+app.use("/programas", authenticate, programasRoutes);
 
 // Rotas publicas
 app.get("/test", (req, res) => {

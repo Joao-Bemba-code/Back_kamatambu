@@ -6,6 +6,17 @@ const Inquerito = sequelize.define("Inquerito", {
         primaryKey: true,
         autoIncrement: true
     },
+    uuid: {
+        type: Sequelize.STRING(36),
+        allowNull: true,
+        unique: true,
+        defaultValue: Sequelize.UUIDV4
+    },
+    // UUID do link de partilha por onde a pessoa respondeu.
+    link_uuid: {
+        type: Sequelize.STRING(36),
+        allowNull: true
+    },
     instituicao_ensino: {
         type: Sequelize.STRING(200),
         allowNull: false,

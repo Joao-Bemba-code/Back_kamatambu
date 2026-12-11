@@ -59,6 +59,17 @@ module.exports = {
         return next();
     },
 
+    // Formadores, pedagogico e administradores podem criar programas de formação.
+    requireFormadorOrAdmin: async (req, res, next) => {
+        if (!req.user || !(req.user.eAdmin || req.user.tipo === 'formador' || req.user.tipo === 'pedagogico')) {
+            return res.status(403).json({
+                success: false,
+                message: "Acesso restrito a formadores, pedagogico e administradores"
+            });
+        }
+        return next();
+    },
+
     requireAdminOrTesouraria: async (req, res, next) => {
         if (!req.user || !(req.user.eAdmin || req.user.tipo === 'tesouraria')) {
             return res.status(403).json({
