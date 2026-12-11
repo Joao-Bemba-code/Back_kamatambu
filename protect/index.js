@@ -1,6 +1,5 @@
 var jwt = require("jsonwebtoken");
-
-var JWT_SECRET = process.env.SECRET || "default_secret_key";
+var { JWT_SECRET } = require("../config/jwt.js");
 
 module.exports = {
     authenticate: async (req, res, next) => {

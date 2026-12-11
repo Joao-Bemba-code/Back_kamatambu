@@ -1,10 +1,10 @@
-// Cria a tabela InqueritoLinks e as colunas UUID na tabela Inqueritos.
+// Cria as tabelas Inqueritos e InqueritoLinks e as colunas UUID.
 // Pode ser corrido varias vezes sem estragar nada.
 require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 
 const crypto = require("crypto");
 const { sequelize } = require("../config/index.js");
-const { DataTypes } = require("sequelize");
+const { Inquerito, InqueritoLink } = require("../models/index.js");
 
 async function main() {
     const qi = sequelize.getQueryInterface();
@@ -12,26 +12,29 @@ async function main() {
     const tabelas = await qi.showAllTables();
     const nomes = tabelas.map((t) => (typeof t === "string" ? t : t.tableName));
 
+    // sync cria a tabela a partir do modelo se ela ainda nao existir.
     if (!nomes.includes("InqueritoLinks")) {
-        await qi.createTable("InqueritoLinks", {
-            uuid: { type: DataTypes.STRING(36), primaryKey: true, allowNull: false },
-            nome: { type: DataTypes.STRING(120), allowNull: true },
-            createdAt: { type: DataTypes.DATE, allowNull: false },
-            updatedAt: { type: DataTypes.DATE, allowNull: false }
-        });
+        await InqueritoLink.sync();
         console.log("Tabela InqueritoLinks criada.");
     } else {
         console.log("Tabela InqueritoLinks ja existe.");
     }
 
+    if (!nomes.includes("Inqueritos")) {
+        await Inquerito.sync();
+        console.log("Tabela Inqueritos criada.");
+    } else {
+        console.log("Tabela Inqueritos ja existe.");
+    }
+
     const colunas = await qi.describeTable("Inqueritos");
 
     if (!colunas.uuid) {
-        await qi.addColumn("Inqueritos", "uuid", { type: DataTypes.STRING(36), allowNull: true });
+        await qi.addColumn("Inqueritos", "uuid", { type: sequelize.Sequelize.STRING(36), allowNull: true });
         console.log("Coluna Inqueritos.uuid criada.");
     }
     if (!colunas.link_uuid) {
-        await qi.addColumn("Inqueritos", "link_uuid", { type: DataTypes.STRING(36), allowNull: true });
+        await qi.addColumn("Inqueritos", "link_uuid", { type: sequelize.Sequelize.STRING(36), allowNull: true });
         console.log("Coluna Inqueritos.link_uuid criada.");
     }
 

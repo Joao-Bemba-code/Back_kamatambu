@@ -12,10 +12,11 @@ function podeDecidir(user) {
 function limparModulos(modulos) {
     if (!Array.isArray(modulos)) return [];
     return modulos
-        .filter((m) => m && (m.Nome || m.Objetivo_Especifico || m.Competencias))
+        .filter((m) => m && (m.Nome || m.Datas || m.Objetivo_Especifico || m.Competencias))
         .map((m, i) => ({
             Ordem: i + 1,
             Nome: (m.Nome || "").toString().trim(),
+            Datas: (m.Datas || "").toString().trim(),
             Duracao: (m.Duracao || "").toString().trim(),
             Objetivo_Especifico: (m.Objetivo_Especifico || "").toString().trim(),
             Competencias: (m.Competencias || "").toString().trim()
@@ -26,6 +27,8 @@ function lerCampos(body) {
     return {
         Codigo: body.Codigo || null,
         Fase: body.Fase || null,
+        Unidade: body.Unidade || null,
+        Emissao: body.Emissao || null,
         Nome: (body.Nome || "").toString().trim(),
         Objetivo_Geral: body.Objetivo_Geral || null,
         Categoria: body.Categoria || null,

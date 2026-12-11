@@ -8,6 +8,15 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "start:local": "npm run db:local:start && node index.js",
+    "start:prod": "NODE_ENV=production node index.js",
+    "dev": "nodemon index.js",
+    "db:local:start": "bash scripts/local-db-start.sh",
+    "db:local:stop": "bash scripts/local-db-stop.sh",
+    "db:create": "node scripts/create-db.js",
+    "db:migrate": "node migrations.js",
+    "db:seed": "node scripts/seed-users.js",
+    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {

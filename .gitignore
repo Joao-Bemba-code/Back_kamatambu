@@ -1,5 +1,18 @@
-createCriteriosTable.js
-seedCriterios.js
-clearAvaliacoes.js
+# Dependências
 node_modules/
+
+# Ambiente (nunca versionar credenciais)
 .env
+.env.*
+!.env.example
+
+# Uploads e logs
+uploads/
+*.log
+
+# Scripts pontuais de manutenção
+scripts/manutencao/*
+!scripts/manutencao/README.md
+
+# Ficheiros de sistema
+.DS_Store

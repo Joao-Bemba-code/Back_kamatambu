@@ -17,6 +17,14 @@ const Programa = sequelize.define("Programa", {
         type: Sequelize.STRING(100),
         allowNull: true
     },
+    Unidade: {
+        type: Sequelize.STRING(150),
+        allowNull: true
+    },
+    Emissao: {
+        type: Sequelize.STRING(40),
+        allowNull: true
+    },
     Nome: {
         type: Sequelize.STRING(200),
         allowNull: false

@@ -4,6 +4,14 @@ var bcrypt = require("bcryptjs");
 var jwt = require("jsonwebtoken");
 var { Sequelize } = require("../config/index.js");
 var { Users } = require("../models/Users.js");
+var { JWT_SECRET } = require("../config/jwt.js");
+var { authenticate, requireAdmin } = require("../protect/index.js");
+var { createRateLimiter } = require("../middleware/rateLimit.js");
+
+// Protecção contra força bruta nas rotas de autenticação.
+var limiteLogin = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 10 });
+var limiteRegisto = createRateLimiter({ windowMs: 30 * 60 * 1000, max: 5 });
+var limiteRecuperacao = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 
 var DEFAULT_FORMADOR_PASSWORD = "kamatambu1234";
 
@@ -44,7 +52,7 @@ async function criarOuAtualizarUserFormador(formador) {
     });
 }
 
-router_auth.post("/register", async (req, res) => {
+router_auth.post("/register", limiteRegisto, async (req, res) => {
     try {
         var { Nome, Email, Senha } = req.body;
 
@@ -77,7 +85,9 @@ router_auth.post("/register", async (req, res) => {
             });
         }
 
-        var userExists = await Users.findOne({ where: { Email: Email } });
+        var emailNormalizado = Email.toLowerCase().trim();
+
+        var userExists = await Users.findOne({ where: { Email: emailNormalizado } });
 
         if (userExists) {
             return res.status(409).json({
@@ -91,34 +101,24 @@ router_auth.post("/register", async (req, res) => {
 
         var newUser = await Users.create({
             Nome: Nome.trim(),
-            Email: Email.toLowerCase().trim(),
+            Email: emailNormalizado,
             Senha: hashedPassword,
             eAdmin: false,
             tipo: 'pendente'
         });
 
-        var token = jwt.sign(
-            { 
-                id: newUser.id, 
-                email: newUser.Email, 
-                nome: newUser.Nome, 
-                eAdmin: false,
-                tipo: 'pedagogico'
-            },
-            process.env.SECRET || "default_secret_key",
-            { expiresIn: '24h' }
-        );
-
+        // IMPORTANTE: não emitir token para contas pendentes.
+        // Antes era emitido um token com tipo 'pedagogico', o que dava
+        // acesso imediato a um utilizador que ainda não tinha sido aprovado.
         return res.status(201).json({
             success: true,
-            message: "Usuário criado com sucesso",
-            token: token,
+            message: "Conta criada com sucesso. Aguarda a aprovação de um administrador.",
             user: {
                 id: newUser.id,
                 nome: newUser.Nome,
                 email: newUser.Email,
                 eAdmin: false,
-                tipo: 'pedagogico'
+                tipo: 'pendente'
             }
         });
 
@@ -131,7 +131,7 @@ router_auth.post("/register", async (req, res) => {
     }
 });
 
-router_auth.post("/login", async (req, res) => {
+router_auth.post("/login", limiteLogin, async (req, res) => {
     try {
         var { Email, Senha } = req.body;
 
@@ -185,7 +185,7 @@ router_auth.post("/login", async (req, res) => {
                 eAdmin: user.eAdmin || false,
                 tipo: user.tipo || 'pendente'
             },
-            process.env.SECRET || "default_secret_key",
+            JWT_SECRET,
             { expiresIn: '24h' }
         );
 
@@ -213,7 +213,7 @@ router_auth.post("/login", async (req, res) => {
     }
 });
 
-router_auth.post("/recuperar_senha", async (req, res) => {
+router_auth.post("/recuperar_senha", limiteRecuperacao, async (req, res) => {
     try {
         var { Email } = req.body;
 
@@ -224,27 +224,12 @@ router_auth.post("/recuperar_senha", async (req, res) => {
             });
         }
 
-        var user = await Users.findOne({
-            where: { Email: Email.toLowerCase().trim() }
-        });
-
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "Email não encontrado"
-            });
-        }
-
-        var resetToken = jwt.sign(
-            { id: user.id, email: user.Email },
-            process.env.SECRET || "default_secret_key",
-            { expiresIn: '1h' } // Mudado para 1 hora por segurança
-        );
-
+        // Resposta genérica: não revela se o email existe (evita enumeração de contas)
+        // e nunca devolve o token de recuperação na resposta HTTP.
+        // TODO: integrar um serviço de email para enviar o link de recuperação.
         return res.status(200).json({
             success: true,
-            message: "Link de recuperação enviado com sucesso",
-            resetToken: resetToken
+            message: "Se o email existir, receberás instruções de recuperação."
         });
 
     } catch (error) {
@@ -256,7 +241,7 @@ router_auth.post("/recuperar_senha", async (req, res) => {
     }
 });
 
-router_auth.post("/resetar_senha", async (req, res) => {
+router_auth.post("/resetar_senha", limiteRecuperacao, async (req, res) => {
     try {
         var { Token, NovaSenha } = req.body;
 
@@ -274,7 +259,7 @@ router_auth.post("/resetar_senha", async (req, res) => {
             });
         }
 
-        var decoded = jwt.verify(Token, process.env.SECRET || "default_secret_key");
+        var decoded = jwt.verify(Token, JWT_SECRET);
 
         var user = await Users.findByPk(decoded.id);
 
@@ -324,7 +309,7 @@ router_auth.get("/validar_token", async (req, res) => {
             });
         }
 
-        var decoded = jwt.verify(token, process.env.SECRET || "default_secret_key");
+        var decoded = jwt.verify(token, JWT_SECRET);
 
         var user = await Users.findByPk(decoded.id, {
             attributes: { exclude: ['Senha'] }
@@ -379,7 +364,7 @@ router_auth.post("/logout", async (req, res) => {
     });
 });
 
-router_auth.get("/users", async (req, res) => {
+router_auth.get("/users", authenticate, requireAdmin, async (req, res) => {
     try {
         var users = await Users.findAll({
             attributes: { exclude: ['Senha'] },
@@ -392,7 +377,7 @@ router_auth.get("/users", async (req, res) => {
     }
 });
 
-router_auth.put("/users/:id", async (req, res) => {
+router_auth.put("/users/:id", authenticate, requireAdmin, async (req, res) => {
     try {
         var { id } = req.params;
         var { tipo, eAdmin, Nome, Email } = req.body;
@@ -417,7 +402,7 @@ router_auth.put("/users/:id", async (req, res) => {
     }
 });
 
-router_auth.put("/users/:id/senha", async (req, res) => {
+router_auth.put("/users/:id/senha", authenticate, requireAdmin, async (req, res) => {
     try {
         var { id } = req.params;
         var { NovaSenha } = req.body;

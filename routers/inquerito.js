@@ -35,11 +35,19 @@ router_inquerito.post("/", async (req, res) => {
         var emp = Array.isArray(oficinas_emp) ? oficinas_emp.slice(0, 2) : [];
         var tec = Array.isArray(oficinas_tec) ? oficinas_tec.slice(0, 2) : [];
 
-        // Só guarda o link se ele existir. Assim uma referência falsa fica nula.
+        // O inquérito só aceita respostas por um link de partilha válido.
+        // Sem link, a rota direta fica bloqueada.
         var linkValido = null;
         if (link_uuid) {
             var link = await InqueritoLink.findByPk(String(link_uuid));
             if (link) linkValido = link.uuid;
+        }
+
+        if (!linkValido) {
+            return res.status(403).json({
+                success: false,
+                message: "Link de inquérito inválido ou expirado. Peça um link novo à Academia Kamatambu."
+            });
         }
 
         var novo = await Inquerito.create({
@@ -135,6 +143,29 @@ router_inquerito.post("/links", authenticate, requireAdmin, async (req, res) => 
         });
     } catch (error) {
         console.error("Erro ao criar link do inquérito:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+// Verificar se um link de partilha existe (público).
+// A página do inquérito usa isto para recusar acessos diretos sem link.
+router_inquerito.get("/validar/:uuid", async (req, res) => {
+    try {
+        var link = await InqueritoLink.findByPk(String(req.params.uuid));
+
+        if (!link) {
+            return res.status(404).json({
+                success: false,
+                message: "Link inválido ou expirado."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: { uuid: link.uuid, nome: link.nome }
+        });
+    } catch (error) {
+        console.error("Erro ao validar link do inquérito:", error);
         return res.status(500).json({ success: false, message: "Erro interno do servidor" });
     }
 });
