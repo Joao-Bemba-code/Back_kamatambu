@@ -2,7 +2,11 @@ var dotenv = require('dotenv');
 var path = require('path');
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-var {Name_database, User_database, Pass_database, Host_database, Lang_database, Port, CA_path} = process.env;
+var {Name_database, User_database, Pass_database, Host_database, Lang_database, CA_path} = process.env;
+
+// Usa DB_Port para a porta da base de dados. A variavel PORT do sistema pode
+// apontar para a porta web e nao para a base de dados.
+var Port = process.env.DB_Port || process.env.DB_PORT || process.env.Port;
 
 var Sequelize = require('sequelize');
 

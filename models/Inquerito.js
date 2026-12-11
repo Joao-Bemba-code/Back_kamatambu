@@ -35,6 +35,10 @@ const Inquerito = sequelize.define("Inquerito", {
         type: Sequelize.ENUM("admin_linguas", "tecnica_industrial"),
         allowNull: true
     },
+    curso_pretendido: {
+        type: Sequelize.STRING(150),
+        allowNull: true
+    },
     horario_local: {
         type: Sequelize.ENUM("sabados_cacuaco", "dias_uteis_poslaboral", "campus"),
         allowNull: false
