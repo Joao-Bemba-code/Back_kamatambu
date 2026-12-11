@@ -1,6 +1,6 @@
 var express = require("express");
 var router_inquerito = express.Router();
-var { authenticate } = require("../protect/index.js");
+var { authenticate, requireAdmin } = require("../protect/index.js");
 var { Inquerito } = require("../models/index.js");
 
 // Submeter respostas do inquérito (público - estudantes universitários)
@@ -69,6 +69,33 @@ router_inquerito.get("/", authenticate, async (req, res) => {
     } catch (error) {
         console.error("Erro ao listar inquéritos:", error);
         return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+// Eliminar uma resposta de inquérito (protegido - só admin)
+router_inquerito.delete("/:id", authenticate, requireAdmin, async (req, res) => {
+    try {
+        var inquerito = await Inquerito.findByPk(req.params.id);
+
+        if (!inquerito) {
+            return res.status(404).json({
+                success: false,
+                message: "Inquérito não encontrado"
+            });
+        }
+
+        await inquerito.destroy();
+
+        return res.status(200).json({
+            success: true,
+            message: "Inquérito eliminado com sucesso"
+        });
+    } catch (error) {
+        console.error("Erro ao eliminar inquérito:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro interno do servidor"
+        });
     }
 });
 
