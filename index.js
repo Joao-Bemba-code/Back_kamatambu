@@ -23,10 +23,12 @@ var alugueresRoutes = require("./routers/alugueres.js");
 var uploadRouter = require("./routers/upload.js");
 var estoqueRoutes = require("./routers/estoque.js");
 var inqueritoRoutes = require("./routers/inquerito.js");
+var preinscricaoRoutes = require("./routers/preinscricao.js");
 var programasRoutes = require("./routers/programas.js");
 var { migrar } = require("./migrations.js");
 var avaliacoesRoutes = require("./routers/avaliacoes.js");
 var metricasRoutes = require("./routers/metricas.js");
+var comercialRoutes = require("./routers/comercial.js");
 
 var app = express();
 var port = process.env.PORT || process.env.port || 4000;
@@ -80,6 +82,10 @@ app.use("/auth", router_auth);
 app.use("/inquerito", inqueritoRoutes);
 app.use("/api/inquerito", inqueritoRoutes);
 
+// Pré-inscrições (POST público, GET protegido no router)
+app.use("/preinscricoes", preinscricaoRoutes);
+app.use("/api/preinscricoes", preinscricaoRoutes);
+
 // Métricas do site e avaliações de satisfação (públicas)
 app.use("/api/metricas", metricasRoutes);
 app.use("/api/avaliacoes", avaliacoesRoutes);
@@ -101,6 +107,7 @@ app.use("/api/alugueres", authenticate, alugueresRoutes);
 app.use("/api/upload", authenticate, uploadRouter);
 app.use("/api/estoque", authenticate, estoqueRoutes);
 app.use("/api/programas", authenticate, programasRoutes);
+app.use("/api/comercial", authenticate, comercialRoutes);
 
 // Rotas protegidas sem prefixo /api (compatibilidade com frontend)
 app.use("/formadores", authenticate, formadoresRoutes);
@@ -117,6 +124,7 @@ app.use("/alugueres", authenticate, alugueresRoutes);
 app.use("/upload", authenticate, uploadRouter);
 app.use("/estoque", authenticate, estoqueRoutes);
 app.use("/programas", authenticate, programasRoutes);
+app.use("/comercial", authenticate, comercialRoutes);
 
 // Rota de saúde pública (sem expor detalhes internos)
 app.get("/", (req, res) => {

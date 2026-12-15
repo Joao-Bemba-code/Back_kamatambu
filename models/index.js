@@ -17,8 +17,15 @@ const Requisicoes = require("./Requisicoes.js");
 const RequisicaoItens = require("./RequisicaoItens.js");
 const Inquerito = require("./Inquerito.js");
 const InqueritoLink = require("./InqueritoLink.js");
+const PreInscricao = require("./PreInscricao.js");
 const Programa = require("./Programa.js");
 const Avaliacoes = require("./Avaliacoes.js");
+const ClienteComercial = require("./ComercialCliente.js");
+const PropostaComercial = require("./ComercialProposta.js");
+const OrcamentoComercial = require("./ComercialOrcamento.js");
+const EncomendaComercial = require("./ComercialEncomenda.js");
+const FaturacaoComercial = require("./ComercialFaturacao.js");
+const AcompanhamentoComercial = require("./ComercialAcompanhamento.js");
 
 Requisicoes.hasMany(RequisicaoItens, { as: "itens", foreignKey: "requisicao_id" });
 
@@ -42,6 +49,13 @@ module.exports = {
     RequisicaoItens,
     Inquerito,
     InqueritoLink,
+    PreInscricao,
     Programa,
-    Avaliacoes
+    Avaliacoes,
+    ClienteComercial,
+    PropostaComercial,
+    OrcamentoComercial,
+    EncomendaComercial,
+    FaturacaoComercial,
+    AcompanhamentoComercial
 };

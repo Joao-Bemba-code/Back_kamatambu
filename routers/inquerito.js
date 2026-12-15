@@ -147,6 +147,31 @@ router_inquerito.post("/links", authenticate, requireAdmin, async (req, res) => 
     }
 });
 
+// Link público da página inicial (público).
+// O site usa este link quando o estudante clica em "Responder Inquérito"
+// sem um link de partilha na URL. O link é criado uma vez e reutilizado.
+router_inquerito.get("/link-publico", async (req, res) => {
+    try {
+        var NOME_LINK_PUBLICO = "Página inicial (site)";
+        var link = await InqueritoLink.findOne({ where: { nome: NOME_LINK_PUBLICO } });
+
+        if (!link) {
+            link = await InqueritoLink.create({
+                uuid: crypto.randomUUID(),
+                nome: NOME_LINK_PUBLICO
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: { uuid: link.uuid, nome: link.nome }
+        });
+    } catch (error) {
+        console.error("Erro ao obter link público do inquérito:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
 // Verificar se um link de partilha existe (público).
 // A página do inquérito usa isto para recusar acessos diretos sem link.
 router_inquerito.get("/validar/:uuid", async (req, res) => {
