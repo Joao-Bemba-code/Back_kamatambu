@@ -25,9 +25,11 @@ var estoqueRoutes = require("./routers/estoque.js");
 var inqueritoRoutes = require("./routers/inquerito.js");
 var programasRoutes = require("./routers/programas.js");
 var { migrar } = require("./migrations.js");
+var avaliacoesRoutes = require("./routers/avaliacoes.js");
+var metricasRoutes = require("./routers/metricas.js");
 
 var app = express();
-var port = process.env.PORT || process.env.port || 8080;
+var port = process.env.PORT || process.env.port || 4000;
 
 // Atrás de um proxy (Render, etc.) para obter o IP real nos rate limits.
 app.set('trust proxy', 1);
@@ -77,6 +79,12 @@ app.use("/auth", router_auth);
 // Rotas do inquérito de diagnóstico (POST público, GET protegido no router)
 app.use("/inquerito", inqueritoRoutes);
 app.use("/api/inquerito", inqueritoRoutes);
+
+// Métricas do site e avaliações de satisfação (públicas)
+app.use("/api/metricas", metricasRoutes);
+app.use("/api/avaliacoes", avaliacoesRoutes);
+app.use("/metricas", metricasRoutes);
+app.use("/avaliacoes", avaliacoesRoutes);
 
 // Rotas protegidas (token obrigatorio)
 app.use("/api/formadores", authenticate, formadoresRoutes);
