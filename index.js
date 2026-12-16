@@ -5,7 +5,7 @@ dotenv.config();
 var cors = require("cors");
 var helmet = require("helmet");
 var path = require("path");
-var { authenticate, requireAdmin } = require("./protect/index.js");
+var { authenticate, requireAdmin, requireModulo } = require("./protect/index.js");
 var { sequelize } = require("./config/index.js");
 
 var router_auth = require("./routers/users.js");
@@ -25,6 +25,7 @@ var estoqueRoutes = require("./routers/estoque.js");
 var inqueritoRoutes = require("./routers/inquerito.js");
 var preinscricaoRoutes = require("./routers/preinscricao.js");
 var programasRoutes = require("./routers/programas.js");
+var pushRoutes = require("./routers/push.js");
 var { migrar } = require("./migrations.js");
 var avaliacoesRoutes = require("./routers/avaliacoes.js");
 var metricasRoutes = require("./routers/metricas.js");
@@ -86,6 +87,10 @@ app.use("/api/inquerito", inqueritoRoutes);
 app.use("/preinscricoes", preinscricaoRoutes);
 app.use("/api/preinscricoes", preinscricaoRoutes);
 
+// Notificações no aparelho (Web Push): chave pública é livre, o resto exige token
+app.use("/api/push", pushRoutes);
+app.use("/push", pushRoutes);
+
 // Métricas do site e avaliações de satisfação (públicas)
 app.use("/api/metricas", metricasRoutes);
 app.use("/api/avaliacoes", avaliacoesRoutes);
@@ -93,37 +98,37 @@ app.use("/metricas", metricasRoutes);
 app.use("/avaliacoes", avaliacoesRoutes);
 
 // Rotas protegidas (token obrigatorio)
-app.use("/api/formadores", authenticate, formadoresRoutes);
-app.use("/api/matriculas", authenticate, matriculasRoutes);
-app.use("/api/turmas", authenticate, turmasRoutes);
-app.use("/api/cursos", authenticate, cursosRoutes);
-app.use("/api/pagamentos", authenticate, pagamentosRoutes);
-app.use("/api/stats", authenticate, statsRoutes);
-app.use("/api/academico", authenticate, academicoRoutes);
-app.use("/api/criterios-avaliacao", authenticate, criteriosRoutes);
-app.use("/api/saidas", authenticate, saidasRoutes);
-app.use("/api/salas", authenticate, salasRoutes);
-app.use("/api/alugueres", authenticate, alugueresRoutes);
+app.use("/api/formadores", authenticate, requireModulo("formadores"), formadoresRoutes);
+app.use("/api/matriculas", authenticate, requireModulo("matriculas"), matriculasRoutes);
+app.use("/api/turmas", authenticate, requireModulo("turmas"), turmasRoutes);
+app.use("/api/cursos", authenticate, requireModulo("cursos"), cursosRoutes);
+app.use("/api/pagamentos", authenticate, requireModulo("tesouraria"), pagamentosRoutes);
+app.use("/api/stats", authenticate, requireModulo("dashboard"), statsRoutes);
+app.use("/api/academico", authenticate, requireModulo("academico"), academicoRoutes);
+app.use("/api/criterios-avaliacao", authenticate, requireModulo("academico"), criteriosRoutes);
+app.use("/api/saidas", authenticate, requireModulo("tesouraria"), saidasRoutes);
+app.use("/api/salas", authenticate, requireModulo("tesouraria"), salasRoutes);
+app.use("/api/alugueres", authenticate, requireModulo("tesouraria"), alugueresRoutes);
 app.use("/api/upload", authenticate, uploadRouter);
-app.use("/api/estoque", authenticate, estoqueRoutes);
-app.use("/api/programas", authenticate, programasRoutes);
+app.use("/api/estoque", authenticate, requireModulo("estoque"), estoqueRoutes);
+app.use("/api/programas", authenticate, requireModulo("programas"), programasRoutes);
 app.use("/api/comercial", authenticate, comercialRoutes);
 
 // Rotas protegidas sem prefixo /api (compatibilidade com frontend)
-app.use("/formadores", authenticate, formadoresRoutes);
-app.use("/matriculas", authenticate, matriculasRoutes);
-app.use("/turmas", authenticate, turmasRoutes);
-app.use("/cursos", authenticate, cursosRoutes);
-app.use("/pagamentos", authenticate, pagamentosRoutes);
-app.use("/stats", authenticate, statsRoutes);
-app.use("/academico", authenticate, academicoRoutes);
-app.use("/criterios-avaliacao", authenticate, criteriosRoutes);
-app.use("/saidas", authenticate, saidasRoutes);
-app.use("/salas", authenticate, salasRoutes);
-app.use("/alugueres", authenticate, alugueresRoutes);
+app.use("/formadores", authenticate, requireModulo("formadores"), formadoresRoutes);
+app.use("/matriculas", authenticate, requireModulo("matriculas"), matriculasRoutes);
+app.use("/turmas", authenticate, requireModulo("turmas"), turmasRoutes);
+app.use("/cursos", authenticate, requireModulo("cursos"), cursosRoutes);
+app.use("/pagamentos", authenticate, requireModulo("tesouraria"), pagamentosRoutes);
+app.use("/stats", authenticate, requireModulo("dashboard"), statsRoutes);
+app.use("/academico", authenticate, requireModulo("academico"), academicoRoutes);
+app.use("/criterios-avaliacao", authenticate, requireModulo("academico"), criteriosRoutes);
+app.use("/saidas", authenticate, requireModulo("tesouraria"), saidasRoutes);
+app.use("/salas", authenticate, requireModulo("tesouraria"), salasRoutes);
+app.use("/alugueres", authenticate, requireModulo("tesouraria"), alugueresRoutes);
 app.use("/upload", authenticate, uploadRouter);
-app.use("/estoque", authenticate, estoqueRoutes);
-app.use("/programas", authenticate, programasRoutes);
+app.use("/estoque", authenticate, requireModulo("estoque"), estoqueRoutes);
+app.use("/programas", authenticate, requireModulo("programas"), programasRoutes);
 app.use("/comercial", authenticate, comercialRoutes);
 
 // Rota de saúde pública (sem expor detalhes internos)

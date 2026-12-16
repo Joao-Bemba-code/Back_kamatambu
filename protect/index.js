@@ -1,7 +1,38 @@
 var jwt = require("jsonwebtoken");
 var { JWT_SECRET } = require("../config/jwt.js");
+var { Users } = require("../models/Users.js");
+
+// Modulos do painel que um administrador pode dar a um utilizador.
+var MODULOS = [
+    'dashboard', 'matriculas', 'turmas', 'cursos', 'formadores',
+    'programas', 'tesouraria', 'estoque', 'academico',
+    'inqueritos', 'preinscricoes'
+];
+
+function parsePermissoes(valor) {
+    if (valor === null || valor === undefined || valor === '') return null;
+    if (Array.isArray(valor)) return valor;
+    try {
+        var lista = JSON.parse(valor);
+        return Array.isArray(lista) ? lista : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function podeAcederModulo(user, modulo) {
+    if (!user) return false;
+    if (user.eAdmin || user.tipo === 'admin') return true;
+    var custom = parsePermissoes(user.permissoes);
+    if (custom === null) return true; // sem lista propria: mantem o comportamento antigo
+    return custom.indexOf(modulo) !== -1;
+}
 
 module.exports = {
+    MODULOS: MODULOS,
+    parsePermissoes: parsePermissoes,
+    podeAcederModulo: podeAcederModulo,
+
     authenticate: async (req, res, next) => {
         var authHeader = req.headers["authorization"];
 
@@ -21,23 +52,37 @@ module.exports = {
                 return res.status(401).json({ success: false, message: "Token inválido" });
             }
 
-            if (decoded.tipo === 'pendente') {
-                return res.status(403).json({
-                    success: false,
-                    message: "Conta pendente de aprovação. Aguarde um administrador."
-                });
-            }
-
-            req.user = {
+            // Le os dados atuais do utilizador para que mudancas de tipo e
+            // permissoes valham logo, sem esperar novo login.
+            var atual = await Users.findByPk(decoded.id);
+            var dados = atual ? {
+                id: atual.id,
+                email: atual.Email,
+                telefone: atual.Telefone || null,
+                formador_id: atual.formador_id || null,
+                nome: atual.Nome,
+                eAdmin: atual.eAdmin || false,
+                tipo: atual.tipo || 'pendente',
+                permissoes: parsePermissoes(atual.permissoes)
+            } : {
                 id: decoded.id,
                 email: decoded.email,
                 telefone: decoded.telefone || null,
                 formador_id: decoded.formador_id || null,
                 nome: decoded.nome,
                 eAdmin: decoded.eAdmin || false,
-                tipo: decoded.tipo || 'pendente'
+                tipo: decoded.tipo || 'pendente',
+                permissoes: null
             };
 
+            if (dados.tipo === 'pendente') {
+                return res.status(403).json({
+                    success: false,
+                    message: "Conta pendente de aprovação. Aguarde um administrador."
+                });
+            }
+
+            req.user = dados;
             return next();
 
         } catch (err) {
@@ -46,6 +91,23 @@ module.exports = {
             }
             return res.status(401).json({ success: false, message: "Token inválido" });
         }
+    },
+
+    // Exige acesso a um modulo. Admin passa sempre.
+    // Utilizadores com lista propria de permissoes so passam se o modulo estiver nela.
+    requireModulo: (modulo) => {
+        return async (req, res, next) => {
+            if (!req.user) {
+                return res.status(401).json({ success: false, message: "Token não fornecido" });
+            }
+            if (!podeAcederModulo(req.user, modulo)) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Sem permissão para aceder a este módulo"
+                });
+            }
+            return next();
+        };
     },
 
     requireAdmin: async (req, res, next) => {

@@ -26,6 +26,7 @@ const OrcamentoComercial = require("./ComercialOrcamento.js");
 const EncomendaComercial = require("./ComercialEncomenda.js");
 const FaturacaoComercial = require("./ComercialFaturacao.js");
 const AcompanhamentoComercial = require("./ComercialAcompanhamento.js");
+const PushSubscription = require("./PushSubscription.js");
 
 Requisicoes.hasMany(RequisicaoItens, { as: "itens", foreignKey: "requisicao_id" });
 
@@ -57,5 +58,6 @@ module.exports = {
     OrcamentoComercial,
     EncomendaComercial,
     FaturacaoComercial,
-    AcompanhamentoComercial
+    AcompanhamentoComercial,
+    PushSubscription
 };

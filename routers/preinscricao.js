@@ -1,12 +1,16 @@
 var express = require("express");
 var crypto = require("crypto");
 var router_preinscricao = express.Router();
-var { authenticate, requireAdmin } = require("../protect/index.js");
+var { authenticate, requireAdmin, MODULOS, parsePermissoes } = require("../protect/index.js");
 var { PreInscricao, Cursos, Programa } = require("../models/index.js");
+var { notificarModulo } = require("../utils/push.js");
 
 // Só o admin e o pedagógico podem ver as pré-inscrições.
 function requireAdminOrPedagogico(req, res, next) {
-    if (!req.user || !(req.user.eAdmin || req.user.tipo === "pedagogico")) {
+    var custom = req.user ? parsePermissoes(req.user.permissoes) : null;
+    var temModulo = custom !== null && custom.indexOf("preinscricoes") !== -1;
+    var ehAdmin = req.user && (req.user.eAdmin || req.user.tipo === "admin");
+    if (!req.user || !(ehAdmin || req.user.tipo === "pedagogico" || temModulo)) {
         return res.status(403).json({
             success: false,
             message: "Acesso restrito a administradores e ao pedagógico"
@@ -118,6 +122,14 @@ router_preinscricao.post("/", async (req, res) => {
             observacao: observacao || null
         });
 
+        // Avisar os aparelhos dos utilizadores com acesso às pré-inscrições.
+        notificarModulo("preinscricoes", {
+            title: "Nova pré-inscrição",
+            body: (nova.nome + " — " + nova.curso_pretendido).slice(0, 180),
+            url: "/dashboard/home?tab=preinscricoes",
+            tag: "preinscricao-" + nova.id
+        });
+
         return res.status(201).json({
             success: true,
             message: "Pré-inscrição submetida com sucesso. Entraremos em contacto.",
@@ -163,7 +175,14 @@ router_preinscricao.patch("/:id", authenticate, requireAdminOrPedagogico, async 
 });
 
 // Eliminar uma pré-inscrição (protegido - só admin).
-router_preinscricao.delete("/:id", authenticate, requireAdmin, async (req, res) => {
+router_preinscricao.delete("/:id", authenticate, async (req, res, next) => {
+    // Admin ou utilizador com o modulo preinscricoes.
+    var custom = req.user ? parsePermissoes(req.user.permissoes) : null;
+    if (!(req.user.eAdmin || (custom !== null && custom.indexOf("preinscricoes") !== -1))) {
+        return res.status(403).json({ success: false, message: "Sem permissão para eliminar pré-inscrições" });
+    }
+    return next();
+}, async (req, res) => {
     try {
         var row = await PreInscricao.findByPk(Number(req.params.id));
         if (!row) {

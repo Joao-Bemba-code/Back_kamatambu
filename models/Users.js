@@ -24,6 +24,12 @@ var Users = sequelize.define("Users",{
     tipo:{
         type:Sequelize.ENUM('admin', 'pedagogico', 'tesouraria', 'recursos_humanos', 'pendente', 'formador'),
         defaultValue: 'pendente'
+    },
+    // Lista JSON dos modulos que o utilizador pode abrir.
+    // NULL = usa as permissoes padrao do tipo.
+    permissoes:{
+        type:Sequelize.TEXT,
+        allowNull: true
     }
 })
 

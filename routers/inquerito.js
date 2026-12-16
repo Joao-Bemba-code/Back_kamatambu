@@ -1,9 +1,10 @@
 var express = require("express");
 var crypto = require("crypto");
 var router_inquerito = express.Router();
-var { authenticate, requireAdmin } = require("../protect/index.js");
+var { authenticate, requireAdmin, requireModulo } = require("../protect/index.js");
 var { Sequelize } = require("../config/index.js");
 var { Inquerito, InqueritoLink } = require("../models/index.js");
+var { notificarModulo } = require("../utils/push.js");
 
 // Submeter respostas do inquérito (público - estudantes universitários)
 router_inquerito.post("/", async (req, res) => {
@@ -88,6 +89,14 @@ router_inquerito.post("/", async (req, res) => {
             curso_universitario: curso_universitario ? String(curso_universitario).trim() : null
         });
 
+        // Avisar os aparelhos dos utilizadores com acesso aos inquéritos.
+        notificarModulo("inqueritos", {
+            title: "Novo inquérito respondido",
+            body: novo.nome ? `${novo.nome} respondeu ao inquérito.` : "Uma nova resposta ao inquérito chegou.",
+            url: "/dashboard/home?tab=inqueritos",
+            tag: "inquerito-" + novo.id
+        });
+
         return res.status(201).json({
             success: true,
             message: "Inquérito submetido com sucesso. Obrigado pela participação!",
@@ -104,7 +113,7 @@ router_inquerito.post("/", async (req, res) => {
 });
 
 // Listar respostas (protegido - admin/tesouraria)
-router_inquerito.get("/", authenticate, async (req, res) => {
+router_inquerito.get("/", authenticate, requireModulo("inqueritos"), async (req, res) => {
     try {
         var rows = await Inquerito.findAll({ order: [["createdAt", "DESC"]] });
         return res.status(200).json({ success: true, count: rows.length, data: rows });
@@ -115,7 +124,7 @@ router_inquerito.get("/", authenticate, async (req, res) => {
 });
 
 // Listar links de partilha com o total de respostas de cada um (protegido)
-router_inquerito.get("/links", authenticate, async (req, res) => {
+router_inquerito.get("/links", authenticate, requireModulo("inqueritos"), async (req, res) => {
     try {
         var links = await InqueritoLink.findAll({ order: [["createdAt", "DESC"]] });
 
@@ -148,7 +157,7 @@ router_inquerito.get("/links", authenticate, async (req, res) => {
 });
 
 // Criar um link de partilha com UUID próprio (protegido - só admin)
-router_inquerito.post("/links", authenticate, requireAdmin, async (req, res) => {
+router_inquerito.post("/links", authenticate, requireModulo("inqueritos"), async (req, res) => {
     try {
         var nome = req.body && req.body.nome ? String(req.body.nome).trim().slice(0, 120) : null;
 
@@ -217,7 +226,7 @@ router_inquerito.get("/validar/:uuid", async (req, res) => {
 });
 
 // Eliminar uma resposta de inquérito pelo id ou pelo uuid (protegido - só admin)
-router_inquerito.delete("/:id", authenticate, requireAdmin, async (req, res) => {
+router_inquerito.delete("/:id", authenticate, requireModulo("inqueritos"), async (req, res) => {
     try {
         var chave = req.params.id;
         var inquerito = /^\d+$/.test(chave)

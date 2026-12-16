@@ -5,7 +5,7 @@ var jwt = require("jsonwebtoken");
 var { Sequelize } = require("../config/index.js");
 var { Users } = require("../models/Users.js");
 var { JWT_SECRET } = require("../config/jwt.js");
-var { authenticate, requireAdmin } = require("../protect/index.js");
+var { authenticate, requireAdmin, MODULOS, parsePermissoes } = require("../protect/index.js");
 var { createRateLimiter } = require("../middleware/rateLimit.js");
 
 // Protecção contra força bruta nas rotas de autenticação.
@@ -183,7 +183,8 @@ router_auth.post("/login", limiteLogin, async (req, res) => {
                 formador_id: user.formador_id || null,
                 nome: user.Nome, 
                 eAdmin: user.eAdmin || false,
-                tipo: user.tipo || 'pendente'
+                tipo: user.tipo || 'pendente',
+                permissoes: parsePermissoes(user.permissoes)
             },
             JWT_SECRET,
             { expiresIn: '24h' }
@@ -200,7 +201,8 @@ router_auth.post("/login", limiteLogin, async (req, res) => {
                 telefone: user.Telefone || null,
                 formador_id: user.formador_id || null,
                 eAdmin: user.eAdmin || false,
-                tipo: user.tipo || 'pendente'
+                tipo: user.tipo || 'pendente',
+                permissoes: parsePermissoes(user.permissoes)
             }
         });
 
@@ -329,9 +331,12 @@ router_auth.get("/validar_token", async (req, res) => {
             });
         }
 
+        var userJson = user.toJSON();
+        userJson.permissoes = parsePermissoes(user.permissoes);
+
         return res.status(200).json({
             success: true,
-            user: user
+            user: userJson
         });
 
     } catch (error) {
@@ -380,7 +385,7 @@ router_auth.get("/users", authenticate, requireAdmin, async (req, res) => {
 router_auth.put("/users/:id", authenticate, requireAdmin, async (req, res) => {
     try {
         var { id } = req.params;
-        var { tipo, eAdmin, Nome, Email } = req.body;
+        var { tipo, eAdmin, Nome, Email, permissoes } = req.body;
         var user = await Users.findByPk(id);
         if (!user) {
             return res.status(404).json({ success: false, message: "Utilizador não encontrado" });
@@ -390,11 +395,32 @@ router_auth.put("/users/:id", authenticate, requireAdmin, async (req, res) => {
         if (Email !== undefined) updates.Email = Email.trim();
         if (tipo !== undefined) updates.tipo = tipo;
         if (eAdmin !== undefined) updates.eAdmin = eAdmin;
+        if (permissoes !== undefined) {
+            if (permissoes === null) {
+                // Repor as permissoes padrao do tipo.
+                updates.permissoes = null;
+            } else if (Array.isArray(permissoes)) {
+                var validas = [];
+                permissoes.forEach(function (m) {
+                    if (MODULOS.indexOf(m) !== -1 && validas.indexOf(m) === -1) validas.push(m);
+                });
+                updates.permissoes = JSON.stringify(validas);
+            } else {
+                return res.status(400).json({ success: false, message: "Lista de permissões inválida" });
+            }
+        }
         await user.update(updates);
         return res.status(200).json({
             success: true,
             message: "Utilizador atualizado com sucesso",
-            user: { id: user.id, nome: user.Nome, email: user.Email, eAdmin: user.eAdmin, tipo: user.tipo }
+            user: {
+                id: user.id,
+                nome: user.Nome,
+                email: user.Email,
+                eAdmin: user.eAdmin,
+                tipo: user.tipo,
+                permissoes: parsePermissoes(user.permissoes)
+            }
         });
     } catch (error) {
         console.error("Erro ao atualizar user:", error);
