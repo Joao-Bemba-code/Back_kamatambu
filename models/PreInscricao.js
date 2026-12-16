@@ -27,8 +27,22 @@ const PreInscricao = sequelize.define("PreInscricao", {
         type: Sequelize.STRING(150),
         allowNull: true
     },
+    genero: {
+        type: Sequelize.STRING(20),
+        allowNull: true
+    },
+    bi: {
+        // Numero do BI, que em Angola e o NIF.
+        type: Sequelize.STRING(30),
+        allowNull: true
+    },
+    data_nascimento: {
+        type: Sequelize.DATEONLY,
+        allowNull: true
+    },
     curso_pretendido: {
-        type: Sequelize.STRING(150),
+        // Pode ter varios cursos separados por virgula.
+        type: Sequelize.STRING(500),
         allowNull: false,
         validate: { notEmpty: { msg: "O curso pretendido é obrigatório" } }
     },

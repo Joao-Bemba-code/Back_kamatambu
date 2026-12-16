@@ -64,13 +64,38 @@ router_preinscricao.post("/", async (req, res) => {
         var nome = req.body && req.body.nome ? String(req.body.nome).trim().slice(0, 150) : "";
         var whatsapp = req.body && req.body.whatsapp ? String(req.body.whatsapp).trim().slice(0, 30) : "";
         var email = req.body && req.body.email ? String(req.body.email).trim().slice(0, 150) : null;
-        var curso = req.body && req.body.curso_pretendido ? String(req.body.curso_pretendido).trim().slice(0, 150) : "";
+        // Pode vir mais do que um curso, separados por virgula.
+        var curso = req.body && req.body.curso_pretendido ? String(req.body.curso_pretendido).trim().replace(/\s+/g, " ").slice(0, 500) : "";
         var observacao = req.body && req.body.observacao ? String(req.body.observacao).trim().slice(0, 1000) : null;
+        var genero = req.body && req.body.genero ? String(req.body.genero).trim().slice(0, 20) : "";
+        var bi = req.body && req.body.bi ? String(req.body.bi).trim().slice(0, 30) : "";
+        var dataNascimento = req.body && req.body.data_nascimento ? String(req.body.data_nascimento).trim().slice(0, 10) : "";
 
         if (!nome || !whatsapp || !curso) {
             return res.status(400).json({
                 success: false,
                 message: "Preencha o nome, o WhatsApp e o curso pretendido."
+            });
+        }
+
+        if (!genero || ["Masculino", "Feminino"].indexOf(genero) === -1) {
+            return res.status(400).json({
+                success: false,
+                message: "Indique o género (Masculino ou Feminino)."
+            });
+        }
+
+        if (!bi) {
+            return res.status(400).json({
+                success: false,
+                message: "Indique o número do BI (NIF)."
+            });
+        }
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dataNascimento)) {
+            return res.status(400).json({
+                success: false,
+                message: "Indique uma data de nascimento válida."
             });
         }
 
@@ -86,6 +111,9 @@ router_preinscricao.post("/", async (req, res) => {
             nome: nome,
             whatsapp: whatsapp,
             email: email || null,
+            genero: genero,
+            bi: bi,
+            data_nascimento: dataNascimento,
             curso_pretendido: curso,
             observacao: observacao || null
         });

@@ -45,6 +45,30 @@ async function migrar() {
         }
     }
 
+    // 2b) Novas opcoes de fase academica para o ensino medio.
+    try {
+        await sequelize.query("ALTER TABLE Inqueritos MODIFY COLUMN fase_academica ENUM('1_2_ano','3_4_ano','finalista','recem_licenciado','10_classe','11_classe','12_classe','13_classe') NOT NULL");
+        console.log("Coluna Inqueritos.fase_academica atualizada.");
+    } catch (e) {
+        console.log("Nao consegui atualizar Inqueritos.fase_academica:", e.message);
+    }
+
+    // 2c) Curso pretendido na pre-inscricao pode ter varios cursos.
+    try {
+        await sequelize.query("ALTER TABLE PreInscricoes MODIFY COLUMN curso_pretendido VARCHAR(500) NOT NULL");
+        console.log("Coluna PreInscricoes.curso_pretendido atualizada.");
+    } catch (e) {
+        console.log("Nao consegui atualizar PreInscricoes.curso_pretendido:", e.message);
+    }
+
+    // 2d) Curso pretendido no inquerito pode ter varios cursos.
+    try {
+        await sequelize.query("ALTER TABLE Inqueritos MODIFY COLUMN curso_pretendido VARCHAR(500) NULL");
+        console.log("Coluna Inqueritos.curso_pretendido atualizada.");
+    } catch (e) {
+        console.log("Nao consegui atualizar Inqueritos.curso_pretendido:", e.message);
+    }
+
     // 3) Respostas antigas do inquerito sem uuid.
     const [semUuid] = await sequelize.query("SELECT id FROM Inqueritos WHERE uuid IS NULL");
     for (const linha of semUuid) {

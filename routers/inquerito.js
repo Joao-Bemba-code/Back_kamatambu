@@ -10,6 +10,7 @@ router_inquerito.post("/", async (req, res) => {
     try {
         var {
             instituicao_ensino,
+            nivel_academico,
             fase_academica,
             aeupa_ib,
             oficinas_emp,
@@ -24,11 +25,30 @@ router_inquerito.post("/", async (req, res) => {
             link_uuid
         } = req.body;
 
-        if (!instituicao_ensino || !fase_academica || !aeupa_ib ||
+        if (!instituicao_ensino || !nivel_academico || !fase_academica || !aeupa_ib ||
             !interesse_curso_longo || !horario_local) {
             return res.status(400).json({
                 success: false,
                 message: "Preencha os campos obrigatórios do inquérito."
+            });
+        }
+
+        var NIVEIS = ["superior", "medio"];
+        var FASES_SUPERIOR = ["1_2_ano", "3_4_ano", "finalista", "recem_licenciado"];
+        var FASES_MEDIO = ["10_classe", "11_classe", "12_classe", "13_classe"];
+
+        if (NIVEIS.indexOf(nivel_academico) === -1) {
+            return res.status(400).json({
+                success: false,
+                message: "Nível académico inválido."
+            });
+        }
+
+        var fasesValidas = nivel_academico === "medio" ? FASES_MEDIO : FASES_SUPERIOR;
+        if (fasesValidas.indexOf(fase_academica) === -1) {
+            return res.status(400).json({
+                success: false,
+                message: "Fase académica inválida para o nível escolhido."
             });
         }
 
@@ -54,13 +74,14 @@ router_inquerito.post("/", async (req, res) => {
             uuid: crypto.randomUUID(),
             link_uuid: linkValido,
             instituicao_ensino: String(instituicao_ensino).trim(),
+            nivel_academico: nivel_academico,
             fase_academica: fase_academica,
             aeupa_ib: aeupa_ib,
             oficinas_emp: emp.join(", "),
             oficinas_tec: tec.join(", "),
             interesse_curso_longo: interesse_curso_longo,
             area_preferida: area_preferida || null,
-            curso_pretendido: curso_pretendido ? String(curso_pretendido).trim().slice(0, 150) : null,
+            curso_pretendido: curso_pretendido ? String(curso_pretendido).trim().replace(/\s+/g, " ").slice(0, 500) : null,
             horario_local: horario_local,
             nome: nome ? String(nome).trim() : null,
             whatsapp: whatsapp ? String(whatsapp).trim() : null,

@@ -22,8 +22,13 @@ const Inquerito = sequelize.define("Inquerito", {
         allowNull: false,
         validate: { notEmpty: { msg: "A instituição de ensino é obrigatória" } }
     },
+    // Nível de ensino: superior ou médio.
+    nivel_academico: {
+        type: Sequelize.ENUM("superior", "medio"),
+        allowNull: true
+    },
     fase_academica: {
-        type: Sequelize.ENUM("1_2_ano", "3_4_ano", "finalista", "recem_licenciado"),
+        type: Sequelize.ENUM("1_2_ano", "3_4_ano", "finalista", "recem_licenciado", "10_classe", "11_classe", "12_classe", "13_classe"),
         allowNull: false
     },
     aeupa_ib: {
@@ -47,7 +52,8 @@ const Inquerito = sequelize.define("Inquerito", {
         allowNull: true
     },
     curso_pretendido: {
-        type: Sequelize.STRING(150),
+        // Pode ter varios cursos separados por virgula.
+        type: Sequelize.STRING(500),
         allowNull: true
     },
     horario_local: {
