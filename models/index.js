@@ -17,6 +17,7 @@ const Requisicoes = require("./Requisicoes.js");
 const RequisicaoItens = require("./RequisicaoItens.js");
 const Inquerito = require("./Inquerito.js");
 const InqueritoLink = require("./InqueritoLink.js");
+const InqueritoAcesso = require("./InqueritoAcesso.js");
 const PreInscricao = require("./PreInscricao.js");
 const Programa = require("./Programa.js");
 const Avaliacoes = require("./Avaliacoes.js");
@@ -50,6 +51,7 @@ module.exports = {
     RequisicaoItens,
     Inquerito,
     InqueritoLink,
+    InqueritoAcesso,
     PreInscricao,
     Programa,
     Avaliacoes,

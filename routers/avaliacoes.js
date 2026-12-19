@@ -1,9 +1,12 @@
 const express = require("express");
 const router_avaliacoes = express.Router();
 const { Avaliacoes } = require("../models/index.js");
+const { createRateLimiter } = require("../middleware/rateLimit.js");
+
+const limiteAvaliacao = createRateLimiter({ windowMs: 30 * 60 * 1000, max: 30, message: "Demasiadas submissões. Tente novamente mais tarde." });
 
 // Submeter avaliação de satisfação (público - site institucional)
-router_avaliacoes.post("/", async (req, res) => {
+router_avaliacoes.post("/", limiteAvaliacao, async (req, res) => {
     try {
         const nota = Number(req.body && req.body.nota);
 

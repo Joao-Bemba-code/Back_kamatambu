@@ -4,6 +4,7 @@ var bcrypt = require("bcryptjs");
 var jwt = require("jsonwebtoken");
 var { Sequelize } = require("../config/index.js");
 var { Users } = require("../models/Users.js");
+var PushSubscription = require("../models/PushSubscription.js");
 var { JWT_SECRET } = require("../config/jwt.js");
 var { authenticate, requireAdmin, MODULOS, parsePermissoes } = require("../protect/index.js");
 var { createRateLimiter } = require("../middleware/rateLimit.js");
@@ -263,6 +264,14 @@ router_auth.post("/resetar_senha", limiteRecuperacao, async (req, res) => {
 
         var decoded = jwt.verify(Token, JWT_SECRET);
 
+        // Só aceita tokens emitidos especificamente para recuperação de senha.
+        if (!decoded || decoded.purpose !== 'password_reset' || !decoded.id) {
+            return res.status(401).json({
+                success: false,
+                message: "Token inválido ou expirado"
+            });
+        }
+
         var user = await Users.findByPk(decoded.id);
 
         if (!user) {
@@ -445,6 +454,36 @@ router_auth.put("/users/:id/senha", authenticate, requireAdmin, async (req, res)
         return res.status(200).json({ success: true, message: "Senha alterada com sucesso" });
     } catch (error) {
         console.error("Erro ao alterar senha:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+router_auth.delete("/users/:id", authenticate, requireAdmin, async (req, res) => {
+    try {
+        var id = parseInt(req.params.id, 10);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Utilizador inválido" });
+        }
+        var user = await Users.findByPk(id);
+        if (!user) {
+            return res.status(404).json({ success: false, message: "Utilizador não encontrado" });
+        }
+        if (Number(req.user.id) === Number(id)) {
+            return res.status(400).json({ success: false, message: "Não pode eliminar a sua própria conta" });
+        }
+        if (user.eAdmin || user.tipo === 'admin') {
+            var totalAdmins = await Users.count({
+                where: { [Sequelize.Op.or]: [{ eAdmin: true }, { tipo: 'admin' }] }
+            });
+            if (totalAdmins <= 1) {
+                return res.status(400).json({ success: false, message: "Não é possível eliminar o último administrador" });
+            }
+        }
+        await PushSubscription.destroy({ where: { user_id: id } });
+        await user.destroy();
+        return res.status(200).json({ success: true, message: "Utilizador eliminado com sucesso" });
+    } catch (error) {
+        console.error("Erro ao eliminar user:", error);
         return res.status(500).json({ success: false, message: "Erro interno do servidor" });
     }
 });

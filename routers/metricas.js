@@ -2,9 +2,12 @@ const express = require("express");
 const router_metricas = express.Router();
 const { Matriculas, Cursos, Formadores, Avaliacoes } = require("../models/index.js");
 const { Sequelize } = require("../config/index.js");
+const { createRateLimiter } = require("../middleware/rateLimit.js");
+
+const limiteMetricas = createRateLimiter({ windowMs: 60 * 1000, max: 60, message: "Demasiados pedidos. Tente novamente mais tarde." });
 
 // Métricas públicas do site institucional - sempre lidas da base de dados real.
-router_metricas.get("/", async (req, res) => {
+router_metricas.get("/", limiteMetricas, async (req, res) => {
     try {
         const [totalFormandos, cursosAtivos, formadoresAtivos, concluidos] = await Promise.all([
             Matriculas.count(),

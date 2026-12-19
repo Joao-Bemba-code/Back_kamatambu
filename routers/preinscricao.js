@@ -4,6 +4,9 @@ var router_preinscricao = express.Router();
 var { authenticate, requireAdmin, MODULOS, parsePermissoes } = require("../protect/index.js");
 var { PreInscricao, Cursos, Programa } = require("../models/index.js");
 var { notificarModulo } = require("../utils/push.js");
+var { createRateLimiter } = require("../middleware/rateLimit.js");
+
+var limitePreinscricao = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 15, message: "Demasiadas submissões. Tente novamente mais tarde." });
 
 // Só o admin e o pedagógico podem ver as pré-inscrições.
 function requireAdminOrPedagogico(req, res, next) {
@@ -63,7 +66,7 @@ router_preinscricao.get("/cursos", async (req, res) => {
 });
 
 // Submeter uma pré-inscrição (público).
-router_preinscricao.post("/", async (req, res) => {
+router_preinscricao.post("/", limitePreinscricao, async (req, res) => {
     try {
         var nome = req.body && req.body.nome ? String(req.body.nome).trim().slice(0, 150) : "";
         var whatsapp = req.body && req.body.whatsapp ? String(req.body.whatsapp).trim().slice(0, 30) : "";

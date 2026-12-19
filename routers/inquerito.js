@@ -3,11 +3,24 @@ var crypto = require("crypto");
 var router_inquerito = express.Router();
 var { authenticate, requireAdmin, requireModulo } = require("../protect/index.js");
 var { Sequelize } = require("../config/index.js");
-var { Inquerito, InqueritoLink } = require("../models/index.js");
+var { Inquerito, InqueritoLink, InqueritoAcesso } = require("../models/index.js");
 var { notificarModulo } = require("../utils/push.js");
+var { createRateLimiter } = require("../middleware/rateLimit.js");
+
+// Limites para endpoints públicos (evita spam/bots).
+var limiteSubmissao = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: "Demasiadas submissões. Tente novamente mais tarde."
+});
+var limiteAcesso = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    message: "Demasiados pedidos. Tente novamente mais tarde."
+});
 
 // Submeter respostas do inquérito (público - estudantes universitários)
-router_inquerito.post("/", async (req, res) => {
+router_inquerito.post("/", limiteSubmissao, async (req, res) => {
     try {
         var {
             instituicao_ensino,
@@ -27,7 +40,7 @@ router_inquerito.post("/", async (req, res) => {
         } = req.body;
 
         if (!instituicao_ensino || !nivel_academico || !fase_academica || !aeupa_ib ||
-            !interesse_curso_longo || !horario_local) {
+            !interesse_curso_longo || !horario_local || !nome || !String(nome).trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Preencha os campos obrigatórios do inquérito."
@@ -84,7 +97,7 @@ router_inquerito.post("/", async (req, res) => {
             area_preferida: area_preferida || null,
             curso_pretendido: curso_pretendido ? String(curso_pretendido).trim().replace(/\s+/g, " ").slice(0, 500) : null,
             horario_local: horario_local,
-            nome: nome ? String(nome).trim() : null,
+            nome: String(nome).trim().slice(0, 150),
             whatsapp: whatsapp ? String(whatsapp).trim() : null,
             curso_universitario: curso_universitario ? String(curso_universitario).trim() : null
         });
@@ -140,12 +153,25 @@ router_inquerito.get("/links", authenticate, requireModulo("inqueritos"), async 
             mapa[c.link_uuid] = Number(c.total) || 0;
         });
 
+        // Pessoas que abriram cada link (um registo por aparelho).
+        var acessos = await InqueritoAcesso.findAll({
+            attributes: ["link_uuid", [Sequelize.fn("COUNT", Sequelize.col("id")), "total"]],
+            group: ["link_uuid"],
+            raw: true
+        });
+
+        var mapaAcessos = {};
+        acessos.forEach(function (a) {
+            mapaAcessos[a.link_uuid] = Number(a.total) || 0;
+        });
+
         var data = links.map(function (l) {
             return {
                 uuid: l.uuid,
                 nome: l.nome,
                 createdAt: l.createdAt,
-                total: mapa[l.uuid] || 0
+                total: mapa[l.uuid] || 0,
+                acessos: mapaAcessos[l.uuid] || 0
             };
         });
 
@@ -169,7 +195,7 @@ router_inquerito.post("/links", authenticate, requireModulo("inqueritos"), async
         return res.status(201).json({
             success: true,
             message: "Link criado com sucesso",
-            data: { uuid: link.uuid, nome: link.nome, createdAt: link.createdAt, total: 0 }
+            data: { uuid: link.uuid, nome: link.nome, createdAt: link.createdAt, total: 0, acessos: 0 }
         });
     } catch (error) {
         console.error("Erro ao criar link do inquérito:", error);
@@ -198,6 +224,33 @@ router_inquerito.get("/link-publico", async (req, res) => {
         });
     } catch (error) {
         console.error("Erro ao obter link público do inquérito:", error);
+        return res.status(500).json({ success: false, message: "Erro interno do servidor" });
+    }
+});
+
+// Registar que uma pessoa abriu um link de partilha (público).
+// Um registo por aparelho e por link: abrir duas vezes não conta duas pessoas.
+router_inquerito.post("/acesso", limiteAcesso, async (req, res) => {
+    try {
+        var linkUuid = req.body && req.body.link_uuid ? String(req.body.link_uuid).trim() : "";
+        var dispositivo = req.body && req.body.dispositivo ? String(req.body.dispositivo).trim().slice(0, 64) : "";
+
+        if (!linkUuid || !dispositivo) {
+            return res.status(400).json({ success: false, message: "Dados de acesso inválidos." });
+        }
+
+        var link = await InqueritoLink.findByPk(linkUuid);
+        if (!link) {
+            return res.status(404).json({ success: false, message: "Link inválido ou expirado." });
+        }
+
+        await InqueritoAcesso.findOrCreate({
+            where: { link_uuid: link.uuid, dispositivo: dispositivo }
+        });
+
+        return res.status(200).json({ success: true });
+    } catch (error) {
+        console.error("Erro ao registar acesso ao inquérito:", error);
         return res.status(500).json({ success: false, message: "Erro interno do servidor" });
     }
 });
