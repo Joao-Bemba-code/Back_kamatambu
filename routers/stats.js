@@ -40,6 +40,11 @@ router_stats.get("/dashboard", async (req, res) => {
             where: { Status: 'Ativo' }
         });
 
+        // Total de desistentes
+        const totalDesistentes = await Matriculas.count({
+            where: { Status: 'Desistente' }
+        });
+
         // Matrículas por curso (para o gráfico)
         const matriculasPorCurso = await Matriculas.findAll({
             attributes: [
@@ -109,6 +114,14 @@ router_stats.get("/dashboard", async (req, res) => {
                 icon: 'GraduationCap',
                 color: 'text-[#006c49] bg-[#6cf8bb]/30',
                 changeColor: 'text-[#006c49] bg-[#006c49]/5'
+            },
+            {
+                label: 'Desistentes',
+                value: totalDesistentes,
+                change: '',
+                icon: 'Users',
+                color: 'text-red-600 bg-red-50',
+                changeColor: 'text-red-600 bg-red-50'
             }
         ];
 
