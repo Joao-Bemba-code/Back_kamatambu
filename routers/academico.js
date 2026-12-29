@@ -3,6 +3,7 @@ const express = require("express");
 const router_academico = express.Router();
 const { Sequelize } = require("../config/index.js");
 const { Notas, Matriculas, Formadores, Turmas, CriteriosAvaliacao } = require("../models/index.js");
+const { restritoComoFormador } = require("../protect/index.js");
 
 // ========== HELPERS ==========
 
@@ -22,7 +23,7 @@ async function obterDadosFormador(req) {
 }
 
 function ehFormador(req) {
-    return req.user && req.user.tipo === 'formador';
+    return restritoComoFormador(req.user);
 }
 
 // ========== NOTAS ==========

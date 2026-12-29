@@ -2,6 +2,7 @@ const express = require("express");
 const router_matriculas = express.Router();
 const { Sequelize } = require("../config/index.js");
 const { Matriculas, Formadores, Turmas } = require("../models/index.js");
+const { restritoComoFormador } = require("../protect/index.js");
 
 async function obterTurmasDoFormador(req) {
     var formador = null;
@@ -19,7 +20,7 @@ async function obterTurmasDoFormador(req) {
 router_matriculas.get("/", async (req, res) => {
     try {
         var where = {};
-        if (req.user && req.user.tipo === 'formador') {
+        if (restritoComoFormador(req.user)) {
             var nomesTurmas = await obterTurmasDoFormador(req);
             where = { Turma: { [Sequelize.Op.in]: nomesTurmas } };
         }

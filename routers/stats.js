@@ -2,9 +2,10 @@ const express = require("express");
 const router_stats = express.Router();
 const { Matriculas, Turmas, Cursos, Formadores } = require("../models/index.js");
 const { Sequelize } = require("sequelize");
+const { restritoComoFormador } = require("../protect/index.js");
 
 async function obterTurmasDoFormador(req) {
-    if (!req.user || req.user.tipo !== 'formador') return null;
+    if (!restritoComoFormador(req.user)) return null;
     var formador = null;
     if (req.user.formador_id) {
         formador = await Formadores.findByPk(req.user.formador_id);

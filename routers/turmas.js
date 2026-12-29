@@ -1,12 +1,13 @@
 const express = require("express");
 const router_turmas = express.Router();
 const { Turmas, Matriculas, Formadores } = require("../models/index.js");
+const { restritoComoFormador } = require("../protect/index.js");
 
 // ========== GET - Listar todas as turmas ==========
 router_turmas.get("/", async (req, res) => {
     try {
         var where = {};
-        if (req.user && req.user.tipo === 'formador') {
+        if (restritoComoFormador(req.user)) {
             var formador = null;
             if (req.user.formador_id) {
                 formador = await Formadores.findByPk(req.user.formador_id);

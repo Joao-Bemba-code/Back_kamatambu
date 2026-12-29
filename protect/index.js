@@ -28,10 +28,18 @@ function podeAcederModulo(user, modulo) {
     return custom.indexOf(modulo) !== -1;
 }
 
+// Formador "normal" (sem permissoes proprias) so ve os seus proprios dados.
+// Quando o administrador define permissoes proprias, essas permissoes mandam
+// e o utilizador ve os dados completos dos modulos que lhe foram dados.
+function restritoComoFormador(user) {
+    return !!(user && user.tipo === 'formador' && parsePermissoes(user.permissoes) === null);
+}
+
 module.exports = {
     MODULOS: MODULOS,
     parsePermissoes: parsePermissoes,
     podeAcederModulo: podeAcederModulo,
+    restritoComoFormador: restritoComoFormador,
 
     authenticate: async (req, res, next) => {
         var authHeader = req.headers["authorization"];
