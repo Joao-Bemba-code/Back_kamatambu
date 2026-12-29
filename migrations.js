@@ -69,6 +69,27 @@ async function migrar() {
         console.log("Nao consegui atualizar Inqueritos.curso_pretendido:", e.message);
     }
 
+    // 2e) O Dashboard passou a ser uma permissao escolhivel por utilizador.
+    // Listas proprias antigas nao guardavam 'dashboard' (era sempre dado),
+    // por isso acrescenta-se para manter o acesso que esses utilizadores ja tinham.
+    try {
+        const [linhas] = await sequelize.query("SELECT id, permissoes FROM Users WHERE permissoes IS NOT NULL AND permissoes <> ''");
+        let alterados = 0;
+        for (const linha of linhas) {
+            let lista;
+            try { lista = JSON.parse(linha.permissoes); } catch (e) { continue; }
+            if (!Array.isArray(lista) || lista.indexOf('dashboard') !== -1) continue;
+            lista.unshift('dashboard');
+            await sequelize.query("UPDATE Users SET permissoes = ? WHERE id = ?", {
+                replacements: [JSON.stringify(lista), linha.id]
+            });
+            alterados++;
+        }
+        if (alterados) console.log("Dashboard acrescentado as permissoes de", alterados, "utilizador(es).");
+    } catch (e) {
+        console.log("Nao consegui atualizar permissoes antigas:", e.message);
+    }
+
     // 3) Respostas antigas do inquerito sem uuid.
     const [semUuid] = await sequelize.query("SELECT id FROM Inqueritos WHERE uuid IS NULL");
     for (const linha of semUuid) {
